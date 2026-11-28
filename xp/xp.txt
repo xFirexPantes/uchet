@@ -5319,4 +5319,28 @@ else begin
 end
 END
 
+Public Sub ShowWhatNakl(Optional IsStart As Boolean = False)
+On Error GoTo er
+Dim Kol As Long
+If CurrentProject.AllForms("frmMassInput").IsLoaded = False Then
+    Kol = CommonStartSP1(0, "dbo.xp_GetKolEditedNakl", 0, , 1)
+    If Kol > Forms!frmst!KolRec Then
+        Forms!frmst!KolRec = Kol
+        If IsStart = False Then
+            If MsgBox("Äîáàâèëècü íàêëàäíûå, êîòîðûå ðåäàêòèðóþòñÿ â äàííûé ìîìåíò.Ïîêàçàòü ñïèñîê?", vbQuestion + vbYesNo) = vbYes Then
+                DoCmd.OpenForm "frmShowEditedNakl", acNormal, , , acFormEdit, acDialog
+            End If
+        Else
+            MsgBox "Åñòü ðåäàêòèðóåìûå íàêëàäíûå", vbInformation
+        End If
+    Else
+        Forms!frmst!KolRec = Kol
+    End If
+End If
+ex:
+Exit Sub
+er:
+MsgBox Err.Number & vbCrLf & Err.Description
+Resume ex
+End Sub
 

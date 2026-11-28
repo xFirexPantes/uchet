@@ -2,7 +2,7 @@
 title: Статистика
 access_form: frmSt
 tz: []
-procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_frmStChkEl, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
+procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_frmStChkEl, dbo.xp_GetKolEditedNakl, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
 perm: form:frmSt
 ---
 
@@ -202,10 +202,10 @@ perm: form:frmSt
 - В виде 7 фильтр «Сырьё» (`TypeSel`) скрыт — как в Access.
 
 ## Цвета и подсказки
-Кнопка «? Цвета» в шапке списка открывает легенду — так же, как в списке счетов (`vh-schet`).
+Кнопка «? Цвета» в шапке страницы открывает легенду — так же, как в списке счетов (`vh-schet`).
 В Access расшифровку показывало поле `Descr` главной формы: обработчики `*_GotFocus` подформы
 `frmMinimum` подставляли туда текст, `*_LostFocus` — очищали; в вебе подсказка ещё и появляется
-под списком при наведении на ячейку (`StatService::hints`).
+в шапке страницы — на месте счётчика строк — при наведении на ячейку (`StatService::hints`).
 
 | Колонка | Цвет | Когда |
 |---|---|---|
@@ -242,11 +242,39 @@ perm: form:frmSt
 - Скрытая вкладка запросов не шлёт; при возврате на вкладку список обновляется сразу, если 9 минут уже прошли.
 - Кнопка «⟳ Обновить» перечитывает список немедленно.
 
+## Кнопки-заглушки
+В шапке страницы — меню «Действия ▾» с кнопками действий формы `frmSt`, которые открывают формы, ещё не перенесённые в веб. Подписи даны по смыслу действия: в Access большинство из них — картинки со служебными подписями («Кнопка21», «Кнопка22», у `AddEl2MakeQuery` — «Фото»). Клик показывает сообщение «Форма … пока не перенесена в веб»; у Excel — «будет реализована позднее» (шаблон на сетевом диске `\\TSRV`).
+
+| Подпись | Контрол Access | Открывает | Показывается |
+|---|---|---|---|
+| Даты резервов | `btnDatesReservs` | `frmSetDateReady2Res` | все виды, кроме `b` |
+| Груп. запрос | `BtnGroupQuery` | `frmChgDataInSklad` (нужны менеджер и вид «Долги») | кроме `b` |
+| Загрузка КП | `BtnInvoiceLoad` | `frmBOMLOadPTrn` | кроме `b` |
+| @ | `SetOtv` | `frmFndIsp`, смена ответственного (право `ChgOtvSkld`) | кроме `7` и `b` |
+| ✉ | `WhoSndLtrs` | `frmfndPlosh` | кроме `b` |
+| В запрос | `AddEl2MakeQuery` | `frmMakeQuery` | кроме `7` и `b` |
+| Заказать | `Zakaz` | `frmZakasEl` | кроме `b`; в видах `5` и `7` недоступна |
+| Статистика | `butStat` | `frmStatistic3` | кроме `7` и `b` |
+| Excel: Закупка | `butExel` | шаблон `\\TSRV\Basa\Distr\Patterns\Закупка2New.xlt` | кроме `b`; в видах `5` и `7` недоступна |
+| Запросы | `ShowQuerysZak` | `frmMakeQuery` (список запросов) | кроме `b` |
+| накл | `ShowEditNakl` | `frmShowEditedNakl` | всегда |
+| Печать (в футере списка) | `butPrint` подформы `frmMinimum` | отчёт `rptMinimum` | всегда |
+
+- Правила видимости — `fnRepaintFormStat`: в виде `b` скрыты все кнопки; `butStat`, `AddEl2MakeQuery` и `SetOtv` скрыты ещё в виде 7 (`Visible = TypeSel.Visible`); `Zakaz` и `butExel` в видах 5 и 7 не скрыты, а недоступны (`Enabled = False`).
+- «накл» (`ShowEditNakl_Click`): число редактируемых накладных считает `xp_GetKolEditedNakl` (`ShowWhatNakl`); если их нет — «Нет редактируемых накладных», иначе открывается `frmShowEditedNakl`.
+- Не переносится: `butPrint` самой формы `frmSt` (скрыт и без обработчика); персональные ветки `Form_Load` (пользователь `lenas` и ещё один логин дополнительно прячут «Заказать», «Статистику» и «В запрос»).
+
 ## Отличия от Access
 - Раскладка одна — современная; вид «как в Access» для этой формы не делается.
+- Раскладка рассчитана на небольшие экраны (ноутбук 15") не в ущерб большим (24"–34"):
+  - шапка страницы — единственная командная строка: название, счётчик строк (при наведении на ячейку его место занимает подсказка), сведения о сортировке, меню «Действия ▾», «? Цвета», «Обновить», «Закрыть»; отдельных заголовков у списка и строки подсказки под ним нет;
+  - фильтры сворачиваются в одну строку с текущими значениями; состояние запоминается в браузере, без сохранённого состояния фильтры свёрнуты при высоте окна ниже 860 px;
+  - у подформ тонкий заголовок с кнопкой «−»: свёрнутая подформа — только заголовок, высота достаётся списку; состояние каждой панели запоминается в браузере;
+  - списку гарантирован минимум около 8 строк (не влезает — прокручивается страница), футер всегда одной строкой;
+  - при ширине окна меньше 1200 px или высоте меньше 820 px включается запасной режим: страница прокручивается, подформы фиксированной высоты (13rem), список не выше половины окна.
 - Строка поиска не перехватывает клавиатуру: чтобы начать поиск, поставьте курсор в поле «Поиск».
 - Цвета подсказок (проблемные, не рекомендованные, отрицательное количество, запрос счёта) сохранены.
-- Кнопки печати, Excel, заказов, перемещения, трекинга и прочие действия формы `frmSt` — вторая очередь.
+- Кнопки формы `frmSt`, открывающие неперенесённые формы, показаны заглушками (см. «Кнопки-заглушки»); перенос элемента (`frmMoveEl`) — сообщение.
 
 ## Пока заглушки
 - Ответственный (`Otv`, в Access `SkladManagers.Column(2)`) и признак подсветки долгов (`NeedPaintDolg`, `Column(3)`) читаются из выбранного менеджера в классе `StatContext`; для «%» — 0 / false, как в Access. Для вида `b` список менеджеров — `xp_SkladTrackingSprLst 1` (значение — `fld1`, `Column(2)` — `ID`). Если процедуры нет или она ничего не вернула — 0 / false.
@@ -254,3 +282,6 @@ perm: form:frmSt
 - Виды `9` и `a` вызываются штатно (`xp_frmStNewRS9_0`, `xp_frmStNewRSa_0`). Их результат строится по `dbo.Sklad1C` с `Who = CURRENT_USER`; таблицу наполняет `PrepareMinKolFrom1C` вне формы `frmSt` — при незаполненной таблице список будет пустым (как и в Access).
 - Форма переноса элемента `frmMoveEl` (двойной щелчок по «ГдеКупил» = «ПЕРЕЛОЖИТЬ НА СКЛАДЕ») не перенесена: показывается сообщение.
 - Фильтр по счетам (`filt1`/`filt2`/`filt3`, временная таблица `#tblTmpSt`) — вторая очередь.
+- Кнопки-заглушки (см. выше) ждут переноса своих форм: `frmSetDateReady2Res`, `frmChgDataInSklad`, `frmBOMLOadPTrn`, `frmFndIsp` (+ `UpdateOtvSklad`), `frmfndPlosh` (+ `xp_UpateSprAdr`), `frmMakeQuery`, `frmZakasEl`, `frmStatistic3`, `frmShowEditedNakl`, отчёт `rptMinimum`.
+- Уведомления о редактируемых накладных (`ShowWhatNakl` при открытии и по таймеру, право `ShowEdNakl`) — вместе с `frmShowEditedNakl`.
+- Excel «Закупка» (`butExel_Click`, `ZakasEl2Excel`) — шаблон на сетевом диске, будет реализовано позднее.

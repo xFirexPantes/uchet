@@ -319,6 +319,8 @@ class StatController extends BaseController
             'ChkCount' => $svc->chkCount(),
             // btnChgPrimGroup_Click: CommonStartSP6(0, xp_SkladUpdPrim, текст, 500) — всем выбранным элементам
             'PrimGroup' => $svc->setGroupPrim((string)($post['text'] ?? '')),
+            // ShowEditNakl_Click: число редактируемых накладных (xp_GetKolEditedNakl) → frmShowEditedNakl
+            'EditedNakl' => $svc->editedNakl(),
             // СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s: xp_SetFirstSrokPost (+ xp_GetFirstGuiltyRes)
             'SrokPost' => $svc->setSrokPost((int)($post['allid'] ?? 0), $id, (string)($post['field'] ?? ''),
                 (string)($post['date'] ?? ''), (string)($post['spost'] ?? ''), (string)($post['fpost'] ?? '')),

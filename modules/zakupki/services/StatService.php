@@ -812,6 +812,23 @@ class StatService
     }
 
     /**
+     * Накладные, которые редактируются прямо сейчас — ShowEditNakl_Click формы frmSt.
+     *
+     * ShowWhatNakl: Kol = CommonStartSP1(0, "dbo.xp_GetKolEditedNakl", 0) → Forms!frmst!KolRec.
+     * Кнопка: KolRec > 0 — открыть frmShowEditedNakl, иначе «Нет редактируемых накладных».
+     *
+     * @return array{ok:bool, count:int, error:?string}
+     */
+    public function editedNakl(): array
+    {
+        $kol = LegacySp::sp1(0, 'dbo.xp_GetKolEditedNakl', 0);
+
+        return $kol > 0
+            ? ['ok' => true, 'count' => $kol, 'error' => null]
+            : ['ok' => false, 'count' => 0, 'error' => 'Нет редактируемых накладных'];
+    }
+
+    /**
      * Признаки строк для раскраски «Наименование» — ConditionalFormat14 подформы frmMinimum.
      *
      * VBA:

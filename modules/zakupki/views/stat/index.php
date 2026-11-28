@@ -76,14 +76,63 @@ $hasAllManager = in_array('%', array_column($managers, 'value'), true);
 $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
 ?>
 <div class="vh-stat">
+    <?php /* Шапка — единственная командная строка экрана (одна строка): название, счётчик строк
+             (при наведении на ячейку списка его место занимает подсказка — Descr.Caption формы frmSt),
+             сведения о сортировке, меню «Действия», «? Цвета», «Обновить», «Закрыть». Собственные
+             заголовки списка и подформ, панель кнопок и строка подсказки не заводятся: на ноутбуках
+             они отбирали у списка всю высоту. */ ?>
     <header class="vh-head">
-        <div class="vh-head-title">
-            <h1>Статистика</h1>
-            <div class="vh-sub">Строк: <b id="stCount"><?= count($rows) ?></b>
-                <span class="vh-upd" id="stUpd" title="Список перечитывается сам каждые 9 минут, как в Access"></span>
-            </div>
-        </div>
+        <h1 class="vh-h1">Статистика</h1>
+        <span class="vh-hint" id="stHint" role="status" aria-live="polite">
+            <span class="vh-hint-base">Строк: <b id="stCount"><?= count($rows) ?></b>
+                <span class="vh-upd" id="stUpd" title="Список перечитывается сам каждые 9 минут, как в Access"></span></span>
+            <span class="vh-hint-text" id="stHintText"></span>
+        </span>
         <div class="vh-head-actions">
+            <?php if ($filter->sort !== ''): ?>
+                <span class="vh-sort">Сортировка: <?= Html::encode(StatService::label($filter->sort)) ?>
+                    <?= $filter->dir === 'desc' ? '▼' : '▲' ?>
+                    <a class="vh-btn vh-btn-xs" href="<?= Url::to($noSort) ?>"
+                        title="Без сортировки (как в Access, когда все переключатели выключены)">✕</a>
+                </span>
+            <?php endif ?>
+
+            <?php /* Меню «Действия»: кнопки-заглушки — действия frmSt, открывающие формы, которых ещё нет в вебе.
+                     Подписи — по смыслу действия (в Access большинство кнопок — картинки со служебными
+                     подписями: «Кнопка21», «Кнопка22», у AddEl2MakeQuery — «Фото»). Видимость —
+                     fnRepaintFormStat: в виде b скрыты все; butStat, AddEl2MakeQuery и SetOtv скрыты
+                     ещё в виде 7 (Visible = TypeSel.Visible); Zakaz и butExel в видах 5 и 7 не скрыты,
+                     а недоступны (Enabled = False). Порядок — как в форме: сверху вниз, слева направо. */
+            $stubVid = (string)$filter->vid;
+            $stubs = [
+                ['Даты резервов',  'frmSetDateReady2Res', $stubVid !== 'b', false, ''],
+                ['Груп. запрос',   'frmChgDataInSklad',   $stubVid !== 'b', false, ''],
+                ['Загрузка КП',    'frmBOMLOadPTrn',      $stubVid !== 'b', false, ''],
+                ['@ — изменить ответственного', 'frmFndIsp', $stubVid !== '7' && $stubVid !== 'b', false, 'Изменить ответственного'],
+                ['✉ — кто рассылает письма',    'frmfndPlosh', $stubVid !== 'b', false, 'Кто рассылает письма'],
+                ['В запрос',       'frmMakeQuery',        $stubVid !== '7' && $stubVid !== 'b', false, 'Добавить предложение поставщика и открыть запрос'],
+                ['Заказать',       'frmZakasEl',          $stubVid !== 'b', in_array($stubVid, ['5', '7'], true), ''],
+                ['Статистика',     'frmStatistic3',       $stubVid !== '7' && $stubVid !== 'b', false, ''],
+                ['Excel: Закупка', 'excel',               $stubVid !== 'b', in_array($stubVid, ['5', '7'], true), 'Выгрузка «Закупка» в Excel'],
+                ['Запросы',        'frmMakeQuery',        $stubVid !== 'b', false, 'Запросы по заказам'],
+            ]; ?>
+            <div class="vh-menu">
+                <button type="button" class="vh-btn" id="stActs" aria-haspopup="true" aria-expanded="false"
+                        title="Действия формы frmSt: открывают формы, которые ещё не перенесены в веб">Действия ▾</button>
+                <div class="vh-menu-list" id="stActsList" hidden>
+                    <?php foreach ($stubs as [$stubLabel, $stubForm, $stubShow, $stubOff, $stubTip]):
+                        if (!$stubShow) continue; ?>
+                        <button type="button" class="vh-menu-item" data-stub="<?= Html::encode($stubForm) ?>" data-title="<?= Html::encode($stubLabel) ?>"<?= $stubOff ? ' disabled' : '' ?>
+                                title="<?= Html::encode($stubOff ? 'В этом виде недоступно, как в Access'
+                                    : ($stubTip !== '' ? $stubTip : 'Форма ' . $stubForm . ' пока не перенесена в веб')) ?>"><?= Html::encode($stubLabel) ?></button>
+                    <?php endforeach ?>
+                    <?php /* ShowEditNakl: число редактируемых накладных (xp_GetKolEditedNakl) → frmShowEditedNakl */ ?>
+                    <button type="button" class="vh-menu-item" id="stEditedNakl" title="Накладные, которые редактируются прямо сейчас">накл</button>
+                </div>
+            </div>
+            <?php /* Легенда цветов — как кнопка «? Цвета» в списке счетов (vh-schet) */ ?>
+            <button type="button" class="vh-btn vh-btn-xs" id="stHints"
+                    title="Что означают цвета в списке элементов">? Цвета</button>
             <button type="button" class="vh-btn" id="stRefresh" title="Перечитать список сейчас">⟳ Обновить</button>
             <a class="vh-btn" href="<?= Url::home() ?>" title="Закрыть (на главную)">✕ Закрыть</a>
         </div>
@@ -117,6 +166,22 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                  vidPrev == vid, и выбор пользователя не перебивается. */ ?>
         <?= Html::hiddenInput('vidPrev', $filter->vid) ?>
 
+        <?php /* Фильтры — сворачиваемый блок: свёрнутый занимает одну строку и отдаёт разницу списку.
+                 В строке-заголовке — текущие отобранные значения. Состояние запоминается в браузере;
+                 без сохранённого состояния фильтры свёрнуты на невысоких экранах (окно ниже 860px). */
+        $fltSummary = [];
+        foreach ($vids as $v) {
+            if ((string)$v['num'] === (string)$filter->vid) { $fltSummary[] = 'вид: ' . $v['name']; break; }
+        }
+        if ((string)$filter->manager !== '' && (string)$filter->manager !== '%') { $fltSummary[] = 'менеджер: ' . $filter->manager; }
+        if ((string)$filter->fnd !== '') { $fltSummary[] = 'поиск: ' . $filter->fnd; }
+        if ($showDates && ($filter->dateS || $filter->datePo)) { $fltSummary[] = 'даты: ' . $filter->dateS . ' — ' . $filter->datePo; }
+        ?>
+        <section class="vh-flt" id="stFlt">
+            <button type="button" class="vh-flt-t" id="stFltT" aria-expanded="true" title="Показать или скрыть фильтры">
+                <span class="vh-flt-caret" aria-hidden="true">▾</span> Фильтры
+                <span class="vh-flt-sum"><?= Html::encode($fltSummary ? implode(' · ', $fltSummary) : 'вид, менеджер, фирмы, сырьё…') ?></span>
+            </button>
         <section class="vh-filters">
             <div class="vh-fgroup">
                 <div class="vh-fgroup-t">Вид</div>
@@ -325,24 +390,13 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                 <button type="submit" class="vh-btn" title="Применить фильтры">Применить</button>
             </div>
         </section>
+        </section>
 
+        <?php /* Панель списка — без собственного заголовка, панели кнопок и строки подсказки:
+                 всё это живёт в шапке страницы, чтобы не отбирать высоту у таблицы. */ ?>
         <section class="vh-panel">
-            <div class="vh-panel-head">
-                <span>Список элементов</span>
-                <span class="vh-tools">
-                    <?php /* Легенда цветов — как кнопка «? Цвета» в списке счетов (vh-schet) */ ?>
-                    <button type="button" class="vh-btn vh-btn-xs" id="stHints"
-                            title="Что означают цвета в списке элементов">? Цвета</button>
-                    <?php if ($filter->sort !== ''): ?>
-                        Сортировка: <?= Html::encode(StatService::label($filter->sort)) ?>
-                        <?= $filter->dir === 'desc' ? '▼' : '▲' ?>
-                        <a class="vh-btn vh-btn-xs" href="<?= Url::to($noSort) ?>"
-                            title="Без сортировки (как в Access, когда все переключатели выключены)">✕</a>
-                    <?php endif ?>
-                </span>
-            </div>
 
-            <div class="vh-list-scroll">
+            <div class="vh-list-scroll vh-main-scroll">
                 <table class="vh-list" id="stList">
                     <colgroup>
                         <col style="width:26px">
@@ -419,11 +473,11 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                 <?php /* btnChgPrimGroup подформы frmMinimum: примечание всем отмеченным галочками элементам */ ?>
                 <button type="button" class="vh-btn" id="stPrimGroup"
                         title="Задать примечание всем отмеченным элементам">Групповое примечание</button>
+                <?php /* butPrint подформы frmMinimum: печать отчёта Access rptMinimum */ ?>
+                <button type="button" class="vh-btn" id="stPrint" title="Печать списка (отчёт rptMinimum)">Печать</button>
 
                 <button type="submit" class="vh-btn" title="Перечитать список с новыми значениями">Применить</button>
             </div>
-            <?php /* Descr в frmSt: подсказка по колонке, на которой стоит курсор */ ?>
-            <div class="vh-stat-hint" id="stHint" role="status" aria-live="polite"></div>
         </section>
     </form>
 
@@ -435,6 +489,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
              всего, срок согласования, ФЗ275, заказ. При виде b закупочные колонки скрыты. */ ?>
     <section class="vh-panel" id="stReserves">
         <div class="vh-panel-head">
+            <button type="button" class="vh-fold" data-fold="stReserves" aria-expanded="true" title="Свернуть панель">−</button>
             <span>Резервы <span class="vh-an-code" id="stResCode"></span></span>
             <span class="vh-tools">
                 <span id="stResInfo">выберите строку в списке</span>
@@ -462,6 +517,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
              и показаны даты выпуска и гарантии; в остальных видах — открытые позиции счетов. */ ?>
     <section class="vh-panel" id="stSch">
         <div class="vh-panel-head">
+            <button type="button" class="vh-fold" data-fold="stSch" aria-expanded="true" title="Свернуть панель">−</button>
             <span><?= (string)$filter->vid === 'b' ? 'История элемента' : 'Счета элемента' ?>
                 <span class="vh-an-code" id="stSchCode"></span></span>
             <span class="vh-tools" id="stSchInfo">выберите строку в списке</span>
@@ -475,6 +531,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
     <?php if ((string)$filter->vid === 'b'): ?>
     <section class="vh-panel" id="stTrack">
         <div class="vh-panel-head">
+            <button type="button" class="vh-fold" data-fold="stTrack" aria-expanded="true" title="Свернуть панель">−</button>
             <span>Заказы</span>
             <span class="vh-tools" id="stTrackInfo">двойной щелчок по строке — отметка об ознакомлении</span>
         </div>
@@ -487,8 +544,9 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
              где Rgm — группа «Аналоги»: «Полные аналоги» (0) / «По номиналу» (1). Группа видна только для
              резисторов и конденсаторов (SetRS4DopData), для остальных сбрасывается в 0. В виде b подформа скрыта. */ ?>
     <?php if ((string)$filter->vid !== 'b'): ?>
-    <section class="vh-panel vh-an">
+    <section class="vh-panel vh-an" id="stAnalogs">
         <div class="vh-panel-head">
+            <button type="button" class="vh-fold" data-fold="stAnalogs" aria-expanded="true" title="Свернуть панель">−</button>
             <span>Аналоги <span class="vh-an-code" id="stAnCode"></span></span>
             <span class="vh-tools">
                 <span id="stAnAnalog" hidden>
@@ -512,6 +570,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
              (@Numtbl/@IDRes/@Tpe = 0 — все предложения элемента). */ ?>
     <section class="vh-panel" id="stInvoices">
         <div class="vh-panel-head">
+            <button type="button" class="vh-fold" data-fold="stInvoices" aria-expanded="true" title="Свернуть панель">−</button>
             <span>Счета поставщиков <span class="vh-an-code" id="stInvCode"></span></span>
             <span class="vh-tools">
                 <span id="stInvInfo">выберите строку в списке</span>
@@ -690,17 +749,33 @@ $this->registerCss(<<<'CSS'
     background:#f4fafc; padding:.4rem .7rem .6rem; box-sizing:border-box;
     font:12px system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; color:#20414d;
     /* Вся страница — одна колонка высотой в экран: шапка и фильтры занимают своё,
-       остаток делят панели подформ (см. .vh-stack). */
+       остаток делят блок списка и панели подформ (см. .vh-stack). Не влезает — прокручивается.
+       На узких и невысоких экранах включается запасной режим (@media в конце стилей). */
     height:calc(100vh - 92px); display:flex; flex-direction:column; overflow:auto; }
 #main > .container.vh-wide { max-width:100%; width:100%; padding-left:.4rem; padding-right:.4rem; }
 
-/* Шапка: название и число строк слева, кнопки справа */
-.vh-head { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1rem; padding:.35rem .7rem; flex:0 0 auto;
+/* Шапка — единственная командная строка экрана (одна строка): название, счётчик строк /
+   подсказка по колонке, сведения о сортировке, меню «Действия», кнопки. */
+.vh-head { display:flex; align-items:center; flex-wrap:nowrap; gap:.6rem; padding:.2rem .7rem; flex:0 0 auto;
     margin:-.4rem -.7rem .4rem; background:#fff; border-bottom:3px solid var(--vh-blue); }
-.vh-head-title h1 { margin:0; color:var(--vh-ink); font-size:1rem; font-weight:600; }
-.vh-sub { font-size:.72rem; color:#5b8598; margin-top:.1rem; }
+.vh-h1 { margin:0; color:var(--vh-ink); font-size:.95rem; font-weight:600; white-space:nowrap; }
+/* Место счётчика строк: при наведении на ячейку списка сюда выводится подсказка (Descr.Caption в frmSt) */
+.vh-hint { flex:1 1 auto; min-width:0; font-size:.72rem; color:#5b8598; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vh-hint.on .vh-hint-base { display:none; }
+.vh-hint.on .vh-hint-text { color:#3f6d80; }
+.vh-hint-text:empty { display:none; }
 .vh-upd { margin-left:.4rem; color:#7d9aa7; }
-.vh-head-actions { display:flex; align-items:center; gap:.3rem; margin-left:auto; }
+.vh-sort { display:inline-flex; align-items:center; gap:.25rem; font-size:.72rem; color:#5b8598; white-space:nowrap; }
+.vh-head-actions { display:flex; align-items:center; gap:.3rem; margin-left:auto; flex:0 0 auto; }
+/* Меню «Действия»: кнопки-заглушки формы frmSt одним списком */
+.vh-menu { position:relative; }
+.vh-menu-list { position:absolute; right:0; top:calc(100% + .25rem); z-index:30; min-width:250px; display:flex; flex-direction:column; gap:.1rem;
+    background:#fff; border:1px solid var(--vh-blue-b); border-radius:.4rem; box-shadow:0 8px 24px rgba(27,92,114,.18); padding:.25rem; }
+.vh-menu-list[hidden] { display:none; }
+.vh-menu-item { text-align:left; min-height:24px; padding:0 .55rem; background:#fff; border:0; border-radius:.3rem; color:var(--vh-ink);
+    font:600 .72rem/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; cursor:pointer; white-space:nowrap; }
+.vh-menu-item:hover:not(:disabled) { background:var(--vh-blue); color:#fff; }
+.vh-menu-item:disabled { color:#9db9c4; cursor:default; }
 
 .vh-alert { background:#fdecec; color:#a4232b; border:1px solid #f5c2c7; border-radius:.4rem;
     padding:.25rem .6rem; margin-bottom:.4rem; }
@@ -711,7 +786,17 @@ $this->registerCss(<<<'CSS'
 .vh-form { display:block; }
 /* Форма — контейнер первой панели стека: фильтры сверху (своя высота), список забирает остаток */
 .vh-pane-main { display:flex; flex-direction:column; min-height:0; }
-.vh-filters { display:flex; flex-wrap:wrap; gap:.4rem; align-items:stretch; margin-bottom:.4rem; flex:0 0 auto; }
+/* Блок фильтров сворачивается в одну строку: строка-заголовок с текущими значениями + сами группы */
+.vh-flt { flex:0 0 auto; margin-bottom:.4rem; }
+.vh-flt-t { display:flex; align-items:center; gap:.4rem; width:100%; min-height:24px; padding:0 .6rem; box-sizing:border-box;
+    background:#fff; border:1px solid var(--vh-blue-b); border-radius:.5rem; box-shadow:0 1px 3px rgba(64,179,216,.10);
+    color:var(--vh-ink); font:600 .78rem/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; text-align:left; cursor:pointer; }
+.vh-flt-caret { display:inline-block; transition:transform .15s; }
+.vh-flt.fold .vh-flt-caret { transform:rotate(-90deg); }
+.vh-flt-sum { flex:1 1 auto; min-width:0; font-weight:400; font-size:.72rem; color:#5b8598; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vh-flt .vh-filters { margin-top:.4rem; }
+.vh-flt.fold .vh-filters { display:none; }
+.vh-filters { display:flex; flex-wrap:wrap; gap:.4rem; align-items:stretch; }
 .vh-fgroup { background:#fff; border:1px solid var(--vh-blue-b); border-radius:.5rem; padding:.3rem .55rem .4rem;
     box-shadow:0 1px 3px rgba(64,179,216,.10); }
 .vh-fgroup-t { color:var(--vh-ink); font-weight:600; font-size:.68rem; text-transform:uppercase;
@@ -753,8 +838,15 @@ input[type=date].vh-inp { padding:0 .2rem; }
    половину поровну (по 12.5%). Пропорции заданы flex-grow: 2 против 0.5. */
 .vh-stack { display:flex; flex-direction:column; gap:.4rem; flex:1 1 auto; min-height:0; }
 .vh-stack > * { flex:0.5 1 0; min-height:4rem; display:flex; flex-direction:column; }
-.vh-stack > .vh-pane-main { flex:2 1 0; min-height:7rem; }
+/* Блоку списка — гарантированный минимум (≈ 8 строк таблицы): если места не хватает, прокручивается
+   страница, а не исчезает список. То же — самой таблице, как бы много строк ни занимали фильтры. */
+.vh-stack > .vh-pane-main { flex:2 1 0; min-height:16rem; }
 .vh-pane-main > .vh-panel { flex:1 1 auto; min-height:0; }
+.vh-main-scroll { min-height:9rem; }
+/* Свёрнутая подформа — только заголовок; освободившаяся высота достаётся остальным панелям */
+.vh-stack > .vh-panel.fold, .vh-row > .vh-panel.fold { flex:0 0 auto; min-height:0; }
+.vh-row > .vh-panel.fold { align-self:flex-start; }
+.vh-panel.fold > .vh-list-scroll { display:none; }
 /* Вид b: подформа s (история элемента) и список LstZakasTrack в одну строку — в Access список
    стоит справа от подформы. Ширина 2:1. */
 .vh-stack > .vh-row { flex-direction:row; gap:.4rem; }
@@ -763,10 +855,15 @@ input[type=date].vh-inp { padding:0 .2rem; }
 
 .vh-panel { background:#fff; border:1px solid var(--vh-blue-b); border-radius:.5rem;
     box-shadow:0 1px 3px rgba(64,179,216,.12); overflow:hidden; display:flex; flex-direction:column; min-height:0; }
-.vh-panel-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex:0 0 auto;
-    padding:.22rem .6rem; background:var(--vh-blue-l); border-bottom:1px solid var(--vh-blue-b);
+/* Заголовок панели — тонкий (≈ 20px): кнопка «−» и название слева, инструменты прижаты вправо */
+.vh-panel-head { display:flex; align-items:center; justify-content:flex-start; gap:.5rem; flex:0 0 auto;
+    padding:.12rem .5rem; background:var(--vh-blue-l); border-bottom:1px solid var(--vh-blue-b);
     color:var(--vh-ink); font-weight:600; font-size:.68rem; text-transform:uppercase; letter-spacing:.03em; }
-.vh-tools { display:flex; align-items:center; gap:.35rem; text-transform:none; letter-spacing:0; font-weight:400; }
+.vh-tools { display:flex; align-items:center; gap:.35rem; margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; }
+.vh-fold { flex:0 0 auto; width:18px; height:18px; padding:0; border:1px solid var(--vh-blue-b); border-radius:.25rem;
+    background:#fff; color:var(--vh-ink); font:700 12px/1 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    text-transform:none; letter-spacing:0; cursor:pointer; }
+.vh-fold:hover { background:var(--vh-blue); color:#fff; }
 
 .vh-list-scroll { overflow:auto; flex:1 1 auto; min-height:0; }
 /* Сообщение-заглушка в панели: пустой список или нереализованная подформа */
@@ -832,17 +929,12 @@ input[type=date].vh-inp { padding:0 .2rem; }
 .vh-sw.sw-plain { background:#fff; }
 .empty { color:#7d9aa7; font-style:italic; padding:.5rem .6rem; }
 
-/* Футер frmMinimum: граница цены, курс, разница, «без тех.запаса» */
-.vh-foot { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .8rem;
-    padding:.3rem .6rem; background:var(--vh-blue-l); border-top:1px solid var(--vh-blue-b); }
+/* Футер frmMinimum: граница цены, курс, разница, «без тех.запаса», кнопки — всегда одной строкой */
+.vh-foot { display:flex; align-items:center; flex-wrap:nowrap; gap:.3rem .6rem; white-space:nowrap; overflow-x:auto;
+    padding:.2rem .6rem; background:var(--vh-blue-l); border-top:1px solid var(--vh-blue-b); }
 .vh-foot-f { display:inline-flex; align-items:center; gap:.3rem; font-size:.72rem; color:var(--vh-ink); margin:0; }
 .vh-foot-f > span { white-space:nowrap; }
 .vh-foot-warn { color:#c05a00; font-size:.72rem; font-weight:600; }
-
-/* Строка подсказки под списком (в Access — Descr.Caption главной формы frmSt) */
-.vh-stat-hint { min-height:22px; padding:.15rem .6rem; background:#fbfeff; border-top:1px solid #e6f2f7;
-    color:#3f6d80; font-size:.72rem; line-height:1.35; }
-.vh-stat-hint:empty::before { content:'Наведите курсор на ячейку — появится подсказка о цветах и обозначениях'; color:#9db9c4; }
 
 /* Подформа аналогов (subFrmStAnalog): свой заголовок и полоса прокрутки */
 .vh-an-code { text-transform:none; letter-spacing:0; font-weight:400; color:#5b8598; }
@@ -880,10 +972,14 @@ input[type=date].vh-inp { padding:0 .2rem; }
 .vh-sdlg-msg { margin-right:auto; color:#a4232b; }
 .vh-sdlg-msg.ok { color:#1b7a3d; }
 
-@media (max-width:1199.98px) {
-    /* На узком экране пропорции не работают: панели получают свою высоту, страница прокручивается */
+/* Запасной режим — узкий (уже 1200px) или невысокий (ниже 820px) экран: пропорции не работают,
+   страница прокручивается, подформы получают фиксированную высоту, список — не больше половины окна.
+   Ноутбуки 1366×768 и 1920×1080 с масштабом 125% попадают сюда по высоте. */
+@media (max-width:1199.98px), (max-height:820px) {
     .vh-stat { height:auto; min-height:calc(100vh - 92px); }
+    .vh-head { flex-wrap:wrap; }
     .vh-stack > *, .vh-stack > .vh-pane-main { flex:0 0 auto; }
+    .vh-stack > .vh-panel:not(.fold), .vh-row > .vh-panel:not(.fold) { height:13rem; }
     .vh-list-scroll { max-height:50vh; }
 }
 CSS);
@@ -1326,18 +1422,104 @@ $this->registerJs(<<<'JS'
         });
     }
 
+    /* ---------- Кнопки-заглушки: действия frmSt, открывающие формы, которых ещё нет в вебе ---------- */
+    document.querySelectorAll('button[data-stub]').forEach(b => {
+        b.addEventListener('click', () => {
+            if (b.dataset.stub === 'excel') {
+                // butExel_Click: «Закупка» в Excel по шаблону \\TSRV\Basa\Distr\Patterns\Закупка2New.xlt
+                showText('Excel: Закупка', 'Выгрузка «Закупка» в Excel будет реализована позднее: шаблон лежит на сетевом диске \\\\TSRV.');
+                return;
+            }
+            showText(b.dataset.title, 'Форма ' + b.dataset.stub + ' пока не перенесена в веб.');
+        });
+    });
+    // ShowEditNakl_Click: KolRec > 0 → frmShowEditedNakl, иначе «Нет редактируемых накладных»
+    // (KolRec — ShowWhatNakl: CommonStartSP1(0, xp_GetKolEditedNakl, 0))
+    const naklBtn = document.getElementById('stEditedNakl');
+    if (naklBtn && cfg.actUrl) {
+        naklBtn.addEventListener('click', async () => {
+            const d = await postAct({ act: 'EditedNakl', id: 0 });
+            if (!d.ok) { alert(d.error || 'Нет редактируемых накладных'); return; }
+            showText('накл', 'Редактируемых накладных сейчас: ' + d.count + '. Форма frmShowEditedNakl пока не перенесена в веб.');
+        });
+    }
+    // butPrint_Click подформы frmMinimum: печать отчёта Access rptMinimum
+    const printBtn = document.getElementById('stPrint');
+    if (printBtn) {
+        printBtn.addEventListener('click', () => showText('Печать', 'Печать списка (отчёт Access rptMinimum) пока не перенесена в веб.'));
+    }
+
+    /* ---------- Раскладка экрана: меню «Действия», сворачиваемые фильтры и подформы ---------- */
+    const lsGet = k => { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
+    const lsSet = (k, v) => { try { window.localStorage.setItem(k, v); } catch (e) { /* хранилище недоступно — не запоминаем */ } };
+
+    // Меню «Действия» открывается кнопкой, закрывается выбором пункта, щелчком мимо или Esc.
+    const actsBtn  = document.getElementById('stActs');
+    const actsList = document.getElementById('stActsList');
+    if (actsBtn && actsList) {
+        const setActs = open => {
+            actsList.hidden = !open;
+            actsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+        actsBtn.addEventListener('click', e => { e.stopPropagation(); setActs(actsList.hidden); });
+        actsList.addEventListener('click', e => { if (e.target.closest('button')) setActs(false); });
+        document.addEventListener('click', e => { if (!actsList.hidden && !e.target.closest('.vh-menu')) setActs(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !actsList.hidden) setActs(false); });
+    }
+
+    // Фильтры сворачиваются в одну строку. Состояние — в localStorage; без сохранённого состояния
+    // фильтры свёрнуты на невысоких экранах (окно ниже 860px), где развёрнутые съедают список.
+    const flt  = document.getElementById('stFlt');
+    const fltT = document.getElementById('stFltT');
+    function setFlt(fold) {
+        flt.classList.toggle('fold', fold);
+        fltT.setAttribute('aria-expanded', fold ? 'false' : 'true');
+    }
+    if (flt && fltT) {
+        const savedFlt = lsGet('st.flt');
+        setFlt(savedFlt !== null ? savedFlt === '1' : window.innerHeight < 860);
+        fltT.addEventListener('click', () => {
+            const fold = !flt.classList.contains('fold');
+            setFlt(fold);
+            lsSet('st.flt', fold ? '1' : '0');
+        });
+    }
+
+    // Подформы: кнопка «−» сворачивает панель до заголовка — высота достаётся списку и остальным
+    // подформам. Состояние каждой панели запоминается в localStorage.
+    document.querySelectorAll('.vh-fold[data-fold]').forEach(b => {
+        const p = document.getElementById(b.dataset.fold);
+        if (!p) return;
+        const apply = fold => {
+            p.classList.toggle('fold', fold);
+            b.textContent = fold ? '+' : '−';
+            b.title = fold ? 'Развернуть панель' : 'Свернуть панель';
+            b.setAttribute('aria-expanded', fold ? 'false' : 'true');
+        };
+        apply(lsGet('st.fold.' + p.id) === '1');
+        b.addEventListener('click', () => {
+            const fold = !p.classList.contains('fold');
+            apply(fold);
+            lsSet('st.fold.' + p.id, fold ? '1' : '0');
+        });
+    });
+
     /**
      * Подсказка по колонке — Descr.Caption главной формы frmSt, который подставляли
      * обработчики *_GotFocus подформы frmMinimum. В вебе вместо фокуса ячейки — наведение:
-     * у таблицы нет поячеечного фокуса, а смысл подсказки тот же.
+     * у таблицы нет поячеечного фокуса, а смысл подсказки тот же. Выводится в шапке страницы,
+     * на месте счётчика строк (отдельная строка под списком снята — экономит высоту).
      */
-    const hint = document.getElementById('stHint');
+    const hint     = document.getElementById('stHint');
+    const hintText = document.getElementById('stHintText');
     const hintFor = f => (cfg.hints && f && cfg.hints[f]) || '';
 
     const showHint = f => {
-        if (!hint) return;
+        if (!hint || !hintText) return;
         const t = hintFor(f);
-        hint.textContent = t || '';
+        // Есть подсказка — она занимает место счётчика строк; нет — снова счётчик
+        hintText.textContent = t || '';
+        hint.classList.toggle('on', t !== '');
     };
 
     tbl.addEventListener('mouseover', e => {
