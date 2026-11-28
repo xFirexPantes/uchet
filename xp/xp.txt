@@ -4999,6 +4999,277 @@ else begin
 	WHERE      (dbo.Sklad.Код = @txtID) AND (dbo.tblSchEl.Количество - ISNULL(qAll.Kol, 0) > 0)
 end
 END
+Public Sub SetRS4DopData(ID As Long, Optional OnlyAnalog As Boolean = False)
+On Error GoTo er
+If OnlyAnalog = False Then
+    Forms!frmst!SubMinimFilter.Form.RecordSource = "exec dbo.xp_SubMinimumFilter " & ID & "," & Forms!frmst!ÏîëåÑîÑïèñêîì24
+    Forms![frmst]![s].Form.RecordSource = "exec dbo.xp_SubFrmStatSch " & ID & "," & Forms!frmst!ÏîëåÑîÑïèñêîì24
+End If
+If Forms!frmst!SubfrmStat.Form.RecordSource <> vbNullString Then
+    If Forms!frmst!SubfrmStat.Form.Recordset.RecordCount > 0 Then
+        Forms!frmst!Analog.Visible = Forms!frmst!SubfrmStat.Form.Recordset!Ýëåìåíò = "Ðåçèñòîðû" Or Forms!frmst!SubfrmStat.Form.Recordset!Ýëåìåíò = "Êîíäåíñàòîðû"
+        If Forms!frmst!Analog.Visible = False Then
+            Forms!frmst!Analog = 0
+        End If
+        Forms!frmst!Invoices.Form.RecordSource = "exec dbo.xp_GetInvoices1 " & ID
+    End If
+End If
+If ID > 0 Then
+    If Forms!frmst!ÏîëåÑîÑïèñêîì24 = "b" Then
+        'Forms!frmst!CommProisv = Forms!frmst!SubfrmStat.Form.Recordset!SostProblEl
+        'Forms!frmst!PrimDolg = Forms!frmst!SubfrmStat!Ïîëå18
+        'Forms!frmst!Recl = Forms!frmst!SubfrmStat!DfltIsp
+        Forms!frmst!LstZakasTrack.RowSource = "exec dbo.xp_SkladTrackingZakLst " & ID
+        Forms![frmst]![s].Form.OrderBy = "NedopolByNakl"
+        Forms![frmst]![s].Form.OrderByOn = True
+    Else
+        Forms!frmst!subFrmStAnalog1.Form.RecordSource = "exec dbo.xp_frmStRS1AnalogNew " & ID & "," & Forms!frmst!Analog
+        Forms!frmst!subFrmStAnalog1.Visible = True
+    End If
+Else
+    Forms!frmst!subFrmStAnalog1.Visible = False
+End If
+'End If
+ex:
+Exit Sub
+er:
+MsgBox Err.Number & vbCrLf & Err.Description
+Resume ex
+End Sub
+
+ALTER PROCEDURE [dbo].[xp_SkladTrackingUpdOzn]
+(@ID int=0,@Dta nvarchar(50)='',@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+if @Dta = 'да' begin
+	DELETE FROM dbo.SubtblProcess4Tracking
+	from dbo.SubtblProcess4Tracking
+	inner join dbo.tblProcess with (nolock) ON dbo.SubtblProcess4Tracking.IDProcess = dbo.tblProcess.ProcessID
+	WHERE dbo.tblProcess.NameProcess = @ID
+	SET @res = 1
+	RETURN
+end
+if @Dta = 'нет' begin
+	insert into dbo.SubtblProcess4Tracking(IDProcess,Who,DT)
+	SELECT dbo.tblProcess.ProcessID,Current_user,GETDATE() FROM dbo.tblProcess with (nolock)
+	left outer join dbo.SubtblProcess4Tracking ON dbo.SubtblProcess4Tracking.IDProcess = dbo.tblProcess.ProcessID
+	where dbo.SubtblProcess4Tracking.IDProcess is null
+	and dbo.tblProcess.NameProcess = @ID
+	SET @res = 1
+	RETURN
+end
+END
+
+Public Function SetFirstSrokPost(AllID As Long, Dta As Date, FDta As Date, Optional ByRef cnn As Variant = Null) As Boolean
+Dim cmd As ADODB.Command
+Dim Prm As ADODB.Parameter
+Dim cnn2 As ADODB.Connection
+Dim TR As Boolean
+Set cmd = New ADODB.Command
+cmd.CommandText = "dbo.xp_SetFirstSrokPost"
+cmd.CommandType = adCmdStoredProc
+Set Prm = cmd.CreateParameter("dta", adDate, adParamInput, , Dta)
+cmd.Parameters.Append Prm
+Set Prm = cmd.CreateParameter("Fdta", adDate, adParamInput, , FDta)
+cmd.Parameters.Append Prm
+Set Prm = cmd.CreateParameter("AllID", adInteger, adParamInput, , AllID)
+cmd.Parameters.Append Prm
+If IsNull(cnn) = True Then
+    Set cnn2 = CurrentProject.Connection
+    cnn2.BeginTrans
+    TR = True
+    cmd.ActiveConnection = cnn2
+    cmd.Execute
+    cnn2.CommitTrans
+    TR = False
+    SetFirstSrokPost = True
+    cnn2.Close
+    Set cnn2 = Nothing
+Else
+    cmd.ActiveConnection = cnn
+    cmd.Execute
+    SetFirstSrokPost = True
+End If
+ex:
+Set Prm = Nothing
+Set cmd = Nothing
+Exit Function
+er:
+If TR = True Then
+    cnn2.RollbackTrans
+    cnn2.Close
+    Set cnn2 = Nothing
+    TR = False
+    MsgBox "Íå óäàëîñü ïðîñòàâèòü äàòó ïåðâîé ïîñòàâêè", vbExclamation
+Else
+    MsgBox Err.Number & vbCrLf & Err.Description
+End If
+SetFirstSrokPost = False
+Resume ex
+End Function
+
+Public Sub IsExistGuiltyRes(SkladID As Long, Dta As Date)
+On Error GoTo er
+Dim cnn As ADODB.Connection
+Dim cmd As ADODB.Command
+Dim Prm As ADODB.Parameter
+Dim st As String
+Set cnn = CurrentProject.Connection
+Set cmd = New ADODB.Command
+cmd.ActiveConnection = cnn
+cmd.CommandText = "dbo.xp_GetFirstGuiltyRes"
+cmd.CommandType = adCmdStoredProc
+Set Prm = cmd.CreateParameter("SkladID", adInteger, adParamInput, , SkladID)
+cmd.Parameters.Append Prm
+Set Prm = cmd.CreateParameter("Dta", adDate, adParamInput, , Dta)
+cmd.Parameters.Append Prm
+Set Prm = cmd.CreateParameter("res", adVarWChar, adParamOutput, 1024)
+cmd.Parameters.Append Prm
+cmd.Execute
+st = cmd.Parameters("res")
+cnn.Close
+If st <> vbNullString Then
+    MsgBox st, vbExclamation
+End If
+ex:
+Set Prm = Nothing
+Set cmd = Nothing
+Set cnn = Nothing
+Exit Sub
+er:
+MsgBox Err.Number & vbCrLf & Err.Description
+Resume ex
+End Sub
+
+ALTER PROCEDURE [dbo].[xp_frmStRS1AnalogNew]
+(@SkladID int,@Rgm as bit=0)
+AS 
+BEGIN 
+SET NOCOUNT ON;
+Declare @nom nvarchar(255)
+Declare @el nvarchar(255)
+if @Rgm=0 begin
+Declare @ser nvarchar(255)
+Declare @naim nvarchar(255)
+SELECT @el=Элемент, @ser = Серия,@naim = Наименование,@nom=Номинал FROM dbo.Sklad WITH (NOLOCK) WHERE Код= @SkladID
+if len(@el)>0 begin
+SELECT  
+                      dbo.Sklad.Код, dbo.Sklad.Серия, dbo.Sklad.Наименование, dbo.Sklad.Номинал, 
+                      dbo.Sklad.Корпус, dbo.Sklad.NotRec,
+					  dbo.Sklad.ПримечаниеДолг,dbo.Sklad.МинКоличество,
+					  dbo.Sklad.kolWOUpak  
+					  --убрано по письму Знака от 14.05.21 16:09
+					  --+ isnull(qryMinus.Kol,0) 
+					  AS Количество, 
+                      qryRes.ResKol 
+                      + isnull(qryProblem.SumKol, 0) - dbo.Sklad.kolWOUpak
+                      --- isnull(qryMinus.Kol, 0) 
+                      AS Долг, 
+                      ISNULL(dbo.qryElNotInSklad.Недополучено, 0) 
+                      AS Недополучено, dbo.Sklad.IsKat ,dbo.Sklad.Изготовитель as Izg
+FROM         dbo.Sklad WITH (NOLOCK)
+LEFT OUTER JOIN dbo.qryElNotInSklad ON dbo.Sklad.Код = dbo.qryElNotInSklad.SkladID 
+LEFT OUTER JOIN 
+(SELECT SUM(dbo.tblReservirSub.Резерв * dbo.tblReserv.Изделия) as ResKol,dbo.tblReservirSub.SkladID
+FROM dbo.tblReservirSub WITH (NOLOCK)
+INNER JOIN dbo.tblReserv WITH (NOLOCK) ON dbo.tblReserv.IDRes = dbo.tblReservirSub.ResID 
+WHERE dbo.tblReserv.IDRes <> 8579 and dbo.tblReserv.Riba = 0 AND dbo.tblReservirSub.Activ <> 0
+GROUP BY dbo.tblReservirSub.SkladID) as qryRes ON dbo.Sklad.Код = qryRes.SkladID
+                      LEFT OUTER JOIN
+                      (SELECT isnull(Sum(qrySch.SumKol),0) - isnull(Sum(qryAll.GetKol),0) as SumKol,qrySch.SkladID FROM
+						(SELECT     SUM(Количество) AS SumKol, SkladID,ShcID
+							FROM          dbo.tblSchEl WITH (NOLOCK)
+							WHERE      (IsProblem = 1)
+							GROUP BY SkladID,ShcID) as qrySch
+						LEFT OUTER JOIN 
+						(SELECT SUM(Количество) as GetKol,SkladID,dbo.tblShceta.PrSchID 
+							FROM dbo.tblAll WITH (NOLOCK) INNER JOIN dbo.tblShceta WITH (NOLOCK) ON dbo.tblShceta.ShcID = dbo.tblAll.ShcID
+							GROUP BY SkladID,PrSchID) as qryAll
+						ON qryAll.PrSchID = qrySch.ShcID and qryAll.SkladID = qrySch.SkladID
+					GROUP BY qrySch.SkladID) 
+						AS qryProblem ON dbo.Sklad.Код = qryProblem.SkladID 
+						--убрано по письму Знака от 14.05.21 16:09
+						--LEFT OUTER JOIN
+      --                    (SELECT     SUM(Kolvo) AS Kol, SkladID
+      --                      FROM          dbo.tblMinus WITH (NOLOCK)
+      --                      WHERE      (IDNakl > 0)
+      --                      GROUP BY SkladID) AS qryMinus ON dbo.Sklad.Код = qryMinus.SkladID
+WHERE dbo.Sklad.Элемент = @el AND dbo.Sklad.Серия = @ser AND dbo.Sklad.Наименование = @naim AND dbo.Sklad.Номинал = @nom AND dbo.Sklad.Код <> @SkladID
+ORDER BY dbo.Sklad.kolWOUpak DESC
+end
+else begin
+SELECT  
+                      dbo.Sklad.Код, dbo.Sklad.Серия, dbo.Sklad.Наименование, dbo.Sklad.Номинал, 
+                      dbo.Sklad.Корпус, dbo.Sklad.NotRec,
+					  dbo.Sklad.ПримечаниеДолг,dbo.Sklad.МинКоличество,
+					  dbo.Sklad.kolWOUpak AS Количество, 
+                      0 AS Долг, 
+                      0 AS Недополучено, dbo.Sklad.IsKat ,dbo.Sklad.Изготовитель as Izg
+FROM         dbo.Sklad WITH (NOLOCK) WHERE Код = -1
+end
+RETURN
+end
+if @Rgm=1 begin
+SELECT @el=Элемент,@nom=Номинал FROM dbo.Sklad WHERE Код= @SkladID
+if len(@nom)>0 begin
+SELECT  
+                      dbo.Sklad.Код, dbo.Sklad.Серия, dbo.Sklad.Наименование, dbo.Sklad.Номинал, 
+                      dbo.Sklad.Корпус, dbo.Sklad.NotRec,
+					  dbo.Sklad.ПримечаниеДолг,dbo.Sklad.МинКоличество,
+					  dbo.Sklad.kolWOUpak
+					  --+ isnull(qryMinus.Kol,0)
+					  AS Количество, 
+                      qryRes.ResKol 
+                      + isnull(qryProblem.SumKol, 0) - dbo.Sklad.kolWOUpak
+                      --- isnull(qryMinus.Kol, 0) 
+                      AS Долг, 
+                      ISNULL(dbo.qryElNotInSklad.Недополучено, 0) 
+                      AS Недополучено, dbo.Sklad.IsKat ,dbo.Sklad.Изготовитель as Izg
+FROM   dbo.Sklad WITH (NOLOCK) 
+LEFT OUTER JOIN dbo.qryElNotInSklad ON dbo.Sklad.Код = dbo.qryElNotInSklad.SkladID 
+LEFT OUTER JOIN 
+(SELECT SUM(dbo.tblReservirSub.Резерв * dbo.tblReserv.Изделия) as ResKol,dbo.tblReservirSub.SkladID
+FROM dbo.tblReservirSub WITH (NOLOCK)
+INNER JOIN dbo.tblReserv WITH (NOLOCK) ON dbo.tblReserv.IDRes = dbo.tblReservirSub.ResID 
+WHERE dbo.tblReserv.IDRes <> 8579 and dbo.tblReserv.Riba = 0 AND dbo.tblReservirSub.Activ <> 0
+GROUP BY dbo.tblReservirSub.SkladID) as qryRes ON dbo.Sklad.Код = qryRes.SkladID
+                      LEFT OUTER JOIN
+                      (SELECT isnull(Sum(qrySch.SumKol),0) - isnull(Sum(qryAll.GetKol),0) as SumKol,qrySch.SkladID FROM
+						(SELECT     SUM(Количество) AS SumKol, SkladID,ShcID
+							FROM          dbo.tblSchEl WITH (NOLOCK)
+							WHERE      (IsProblem = 1)
+							GROUP BY SkladID,ShcID) as qrySch
+						LEFT OUTER JOIN 
+						(SELECT SUM(Количество) as GetKol,SkladID,dbo.tblShceta.PrSchID 
+							FROM dbo.tblAll WITH (NOLOCK) INNER JOIN dbo.tblShceta WITH (NOLOCK) ON dbo.tblShceta.ShcID = dbo.tblAll.ShcID
+							GROUP BY SkladID,PrSchID) as qryAll
+						ON qryAll.PrSchID = qrySch.ShcID and qryAll.SkladID = qrySch.SkladID
+					GROUP BY qrySch.SkladID) 
+						AS qryProblem ON dbo.Sklad.Код = qryProblem.SkladID 
+						--убрано по письму Знака от 14.05.21 16:09
+						--LEFT OUTER JOIN
+      --                    (SELECT     SUM(Kolvo) AS Kol, SkladID
+      --                      FROM          dbo.tblMinus WITH (NOLOCK)
+      --                      WHERE      (IDNakl > 0)
+      --                      GROUP BY SkladID) AS qryMinus ON dbo.Sklad.Код = qryMinus.SkladID
+WHERE dbo.Sklad.Элемент = @el AND dbo.Sklad.Номинал = @nom AND dbo.Sklad.Код <> @SkladID
+ORDER BY dbo.Sklad.kolWOUpak DESC
+end
+else begin
+SELECT  
+                      dbo.Sklad.Код, dbo.Sklad.Серия, dbo.Sklad.Наименование, dbo.Sklad.Номинал, 
+                      dbo.Sklad.Корпус, dbo.Sklad.NotRec,
+					  dbo.Sklad.ПримечаниеДолг,dbo.Sklad.МинКоличество,
+					  dbo.Sklad.kolWOUpak  AS Количество, 
+                      0 AS Долг, 
+                      0 AS Недополучено, dbo.Sklad.IsKat ,dbo.Sklad.Изготовитель as Izg
+FROM         dbo.Sklad WITH (NOLOCK) WHERE Код = -1
+end
+RETURN
+end
+END
 
 
 

@@ -41,7 +41,7 @@ if (!$rows): ?>
     $code = isset($r['Код']) && is_scalar($r['Код']) ? (string)$r['Код'] : '';
     $sost = (int)($r['SostProblEl'] ?? 0);
     $isB  = $vid === 'b'; ?>
-    <tr<?= $rowBg ? ' style="background:' . $rowBg . '"' : '' ?><?= $code !== '' ? ' data-code="' . Html::encode($code) . '"' : '' ?>>
+    <tr<?= $rowBg ? ' style="background:' . $rowBg . '"' : '' ?><?= $code !== '' ? ' data-code="' . Html::encode($code) . '"' : '' ?><?= isset($r['Элемент']) && is_scalar($r['Элемент']) ? ' data-el="' . Html::encode((string)$r['Элемент']) . '"' : '' ?>>
         <?php foreach ($cols as [$f, , , $right]):
             $style = [];
             $c     = '';   // цвет текста

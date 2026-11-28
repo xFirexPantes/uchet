@@ -471,13 +471,24 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
     <?php endif ?>
     <?php if ((string)$filter->vid === 'b'): ?></div><?php endif ?>
 
+    <?php /* Аналоги — подформа subFrmStAnalog1 формы frmSt. Источник: exec dbo.xp_frmStRS1AnalogNew @Код, @Rgm,
+             где Rgm — группа «Аналоги»: «Полные аналоги» (0) / «По номиналу» (1). Группа видна только для
+             резисторов и конденсаторов (SetRS4DopData), для остальных сбрасывается в 0. В виде b подформа скрыта. */ ?>
+    <?php if ((string)$filter->vid !== 'b'): ?>
     <section class="vh-panel vh-an">
         <div class="vh-panel-head">
             <span>Аналоги <span class="vh-an-code" id="stAnCode"></span></span>
-            <span class="vh-tools" id="stAnInfo">выберите строку в списке</span>
+            <span class="vh-tools">
+                <span id="stAnAnalog" hidden>
+                    <label class="vh-radio"><input type="radio" name="stAnRgm" value="0" checked> Полные аналоги</label>
+                    <label class="vh-radio"><input type="radio" name="stAnRgm" value="1"> По номиналу</label>
+                </span>
+                <span id="stAnInfo">выберите строку в списке</span>
+            </span>
         </div>
         <div class="vh-list-scroll vh-an-scroll" id="stAnBox"></div>
     </section>
+    <?php endif ?>
 
     <?php /* Invoices — подформа SubFrmInvoices: предложения поставщиков по элементу.
              Источник: exec dbo.xp_GetInvoices1 @SkladID, @Numtbl, @IDRes, @Tpe, @DtaTxt
@@ -640,6 +651,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
             <div class="vh-sdlg-body">
                 <textarea id="stDlgText" spellcheck="false"></textarea>
                 <select id="stDlgSel" size="12" hidden></select>
+                <input type="date" id="stDlgDate" hidden>
             </div>
             <div class="vh-sdlg-foot">
                 <span class="vh-sdlg-msg" id="stDlgMsg"></span>
@@ -818,6 +830,12 @@ input[type=date].vh-inp { padding:0 .2rem; }
 /* Подформа аналогов (subFrmStAnalog): свой заголовок и полоса прокрутки */
 .vh-an-code { text-transform:none; letter-spacing:0; font-weight:400; color:#5b8598; }
 .vh-an-scroll { min-height:34px; padding:.1rem .2rem; }
+/* Группа «Аналоги: Полные аналоги / По номиналу» (OptionGroup Analog формы frmSt) */
+.vh-radio { display:inline-flex; align-items:center; gap:.2rem; white-space:nowrap; cursor:pointer; }
+.vh-radio input { margin:0; accent-color:var(--vh-blue); }
+/* Подформа s: сроки меняются двойным щелчком (СрокПоставки_DblClick / FirstSrokPost_DblClick) */
+.vh-list td.sch-edit { cursor:pointer; text-decoration:underline dotted; }
+.vh-list td.sch-btn { white-space:nowrap; }
 
 /* Диалог текста (frmShowPrim): примечание, комментарий, выбор состояния */
 .vh-sdlg { position:fixed; inset:0; z-index:1050; display:flex; align-items:center; justify-content:center;
@@ -834,6 +852,10 @@ input[type=date].vh-inp { padding:0 .2rem; }
 .vh-sdlg-body textarea:focus, .vh-sdlg-body select:focus { outline:none; border-color:var(--vh-blue); box-shadow:0 0 0 2px rgba(64,179,216,.22); }
 .vh-sdlg-body select { width:100%; border:1px solid var(--vh-blue-b); border-radius:.3rem;
     font:12px system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; color:#20414d; }
+.vh-sdlg-body input[type="date"] { width:100%; box-sizing:border-box; height:26px; padding:0 .35rem;
+    border:1px solid var(--vh-blue-b); border-radius:.3rem; color:#20414d;
+    font:12px system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; }
+.vh-sdlg-body input[type="date"]:focus { outline:none; border-color:var(--vh-blue); box-shadow:0 0 0 2px rgba(64,179,216,.22); }
 .vh-sdlg-foot { display:flex; align-items:center; gap:.35rem; padding:.35rem .6rem;
     background:var(--vh-blue-l); border-top:1px solid var(--vh-blue-b); }
 .vh-sdlg-msg { margin-right:auto; color:#a4232b; }
@@ -892,6 +914,7 @@ $this->registerJs(<<<'JS'
     const setCur = code => {
         cur = code || '';
         [...body.rows].forEach(tr => tr.classList.toggle('sel', !!cur && tr.dataset.code === cur));
+        setAnalogMode(cur);
         loadAnalogs(cur);
         loadReserves(cur);
         loadInvoices(cur);
@@ -900,8 +923,28 @@ $this->registerJs(<<<'JS'
     };
 
     /**
-     * Аналоги текущего элемента — подформа аналогов (subFrmStAnalog).
-     * В Access подформа сама перезапрашивалась на Form_Current: exec xp_frmStRS1Analog(Me![Код]).
+     * Группа «Полные аналоги / По номиналу» — OptionGroup Analog формы frmSt. SetRS4DopData показывает
+     * её только для резисторов и конденсаторов (Элемент текущей строки), для остальных сбрасывает в 0.
+     */
+    const AN_ELEMENTS = ['Резисторы', 'Конденсаторы'];
+    function setAnalogMode(code) {
+        const grp = document.getElementById('stAnAnalog');
+        if (!grp) return;
+        const row = code ? [...body.rows].find(tr => tr.dataset.code === code) : null;
+        const on = !!row && AN_ELEMENTS.includes(row.dataset.el || '');
+        grp.hidden = !on;
+        if (!on) {
+            const zero = grp.querySelector('input[value="0"]');
+            if (zero) zero.checked = true;
+        }
+    }
+    const anGrp = document.getElementById('stAnAnalog');
+    if (anGrp) anGrp.addEventListener('change', () => loadAnalogs(cur));   // Analog_AfterUpdate
+
+    /**
+     * Аналоги текущего элемента — подформа subFrmStAnalog1 формы frmSt.
+     * В Access источник назначает SetRS4DopData: exec xp_frmStRS1AnalogNew Код, Analog
+     * (Analog — режим группы «Аналоги», 0 или 1).
      */
     async function loadAnalogs(code) {
         const box  = document.getElementById('stAnBox');
@@ -919,7 +962,10 @@ $this->registerJs(<<<'JS'
         if (lab) lab.textContent = '№ ' + code;
         if (info) info.textContent = 'загрузка…';
         try {
-            const r = await fetch(cfg.analogsUrl + '?id=' + encodeURIComponent(code),
+            const rgm = document.querySelector('input[name="stAnRgm"]:checked');
+            const r = await fetch(cfg.analogsUrl + '?id=' + encodeURIComponent(code)
+                + '&rgm=' + encodeURIComponent(rgm ? rgm.value : '0')
+                + '&vid=' + encodeURIComponent(cfg.vid || '1'),
                 { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
             if (!r.ok) throw new Error('HTTP ' + r.status);
             const d = await r.json();
@@ -1063,6 +1109,46 @@ $this->registerJs(<<<'JS'
             const d = await postAct({ act: 'Ozn', id: cur, name: tr.dataset.order, ozn });
             if (!d.ok) { alert(d.error || 'Не удалось изменить отметку'); return; }
             await loadTrack(cur);
+        });
+    }
+
+    /* ---------- Подформа s: смена сроков и кнопка «Счёт» ---------- */
+    // СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s: календарь, затем
+    // SetFirstSrokPost(AllID, СрокПоставки, FirstSrokPost) → xp_SetFirstSrokPost и перечитывание
+    // подформы с возвратом к строке по AllID (StdOnLneStatSch).
+    const schBox = document.getElementById('stSchBox');
+    if (schBox) {
+        schBox.addEventListener('dblclick', async e => {
+            const td = e.target.closest('#stSchList td.sch-edit[data-f]');
+            const tr = td ? td.closest('tr[data-allid]') : null;
+            if (!td || !tr) return;
+            const allId = tr.dataset.allid;
+            if (!allId || allId === '0') return;
+            const f = td.dataset.f;
+            const isSpost = f === 'СрокПоставки';
+            const cellIso = name => (tr.querySelector('td[data-f="' + name + '"]')?.dataset.v || '').slice(0, 10);
+            editDate(isSpost ? 'Дата поставки' : 'Первая дата поставки', cellIso(f), async date => {
+                const d = await postAct({
+                    act: 'SrokPost', id: cur, allid: allId, field: isSpost ? 'spost' : 'fpost', date,
+                    spost: cellIso('СрокПоставки'), fpost: cellIso('FirstSrokPost'),
+                });
+                if (!d.ok) { alert(d.error || 'Не удалось проставить дату'); return; }
+                await loadSch(cur);                         // StdOnLneStatSch: подформа заново…
+                const back = schBox.querySelector('#stSchList tr[data-allid="' + allId + '"]');
+                if (back) { back.classList.add('sel'); back.scrollIntoView({ block: 'nearest' }); }   // …и встать на ту же строку
+                if (d.warn) alert(d.warn);                  // IsExistGuiltyRes: текст xp_GetFirstGuiltyRes
+            });
+        });
+        // ShowSch_Click: карточка счёта открывается в отдельной вкладке; после возврата в закладку
+        // Access перечитывает подформу и список (s.Requery, SubfrmStat.Requery)
+        let schetOpened = false;
+        schBox.addEventListener('click', e => {
+            if (e.target.closest('a.sch-open')) schetOpened = true;
+        });
+        window.addEventListener('focus', () => {
+            if (!schetOpened) return;
+            schetOpened = false;
+            refresh(true);
         });
     }
 
@@ -1277,6 +1363,7 @@ $this->registerJs(<<<'JS'
     const dlgT  = document.getElementById('stDlgT');
     const dlgTx = document.getElementById('stDlgText');
     const dlgSl = document.getElementById('stDlgSel');
+    const dlgDt = document.getElementById('stDlgDate');
     const dlgMs = document.getElementById('stDlgMsg');
     const dlgOk = document.getElementById('stDlgOk');
     const dlgNo = document.getElementById('stDlgNo');
@@ -1302,6 +1389,7 @@ $this->registerJs(<<<'JS'
         const readOnly = mode === 'text-ro' || mode === 'list';
         if (dlgTx) dlgTx.hidden = mode !== 'text' && mode !== 'text-ro';
         if (dlgSl) dlgSl.hidden = mode !== 'list';
+        if (dlgDt) dlgDt.hidden = mode !== 'date';
         if (dlgOk) dlgOk.hidden = readOnly;
         dlgMsg('');
         dlg.hidden = false;
@@ -1331,6 +1419,19 @@ $this->registerJs(<<<'JS'
             closeDlg();
             refresh();                                   // Form_Timer / StndOnLne: перечитать список
         };
+    }
+
+    /** Выбор даты — календарь Access (adhDoCalendar) для смены сроков в подформе s. */
+    function editDate(title, date, onOk) {
+        if (!openDlg(title, 'date') || !dlgDt) return;
+        dlgDt.value = date || '';
+        dlgSubmit = async () => {
+            if (!dlgDt.value) { dlgMsg('Укажите дату.'); return; }
+            const v = dlgDt.value;
+            closeDlg();
+            await onOk(v);
+        };
+        dlgDt.focus();
     }
 
     /** Выбор состояния проблемы: frmfndStatus (OpenArgs 25) → xp_StatWorkWithProblemUpdSost. */

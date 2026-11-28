@@ -3,6 +3,7 @@ namespace app\modules\zakupki\services;
 
 use app\modules\zakupki\models\StatFilter;
 use app\services\LegacySp;
+use app\services\ProcRunner;
 use Yii;
 
 /**
@@ -217,21 +218,29 @@ class StatService
         'Заказано'       => ['Заказано', 0, true],
     ];
 
-    /** Служебные поля аналогов: в подформе не показываются. */
-    public const ANALOG_HIDDEN = ['Заказано'];
+    /**
+     * Служебные поля аналогов: в подформе не показываются. NotRec приходит из xp_frmStRS1AnalogNew,
+     * но колонки «Не рек» в подформе аналогов нет.
+     */
+    public const ANALOG_HIDDEN = ['Заказано', 'NotRec'];
 
     /**
      * Колонки аналогов по фактическим полям: порядок и подписи из ANALOG_COLS,
      * незнакомые поля — в конец, как есть.
      *
+     * @param string $vid вид списка: в виде 5 в подформе аналогов скрыты «Минимум» и «Заказать»
+     *                    (ПолеСоСписком24_AfterUpdate: fBl = Not lgOp = "5")
      * @return array<int, array{0:string,1:string,2:int,3:bool}>
      */
-    public static function analogColumns(array $rows): array
+    public static function analogColumns(array $rows, string $vid = ''): array
     {
+        $hidden = $vid === '5'
+            ? array_merge(self::ANALOG_HIDDEN, ['МинКоличество', 'txtSV'])
+            : self::ANALOG_HIDDEN;
         $fields = [];
         foreach ($rows as $r) {
             foreach (array_keys($r) as $k) {
-                if (!in_array($k, self::ANALOG_HIDDEN, true)) $fields[$k] = true;
+                if (!in_array($k, $hidden, true)) $fields[$k] = true;
             }
         }
         $out = [];
@@ -386,23 +395,24 @@ class StatService
     }
 
     /**
-     * Аналоги текущего элемента — подформа аналогов «Статистики» (subFrmStAnalog).
+     * Аналоги текущего элемента — подформа subFrmStAnalog1 формы frmSt.
      *
-     * Источник: exec dbo.xp_frmStRS1Analog @SkladID, где @SkladID — «Код» строки списка.
-     * Процедура сама подбирает аналоги по Элемент/Серия/Наименование/Номинал исходного
-     * элемента и сортирует по Количеству.
+     * Источник: exec dbo.xp_frmStRS1AnalogNew @SkladID, @Rgm, где @SkladID — «Код» строки списка,
+     * @Rgm — группа «Аналоги» формы (OptionGroup Analog): 0 — «Полные аналоги» (по Элемент, Серия,
+     * Наименование, Номинал), 1 — «По номиналу» (по Элемент и Номиналу). Процедура сортирует
+     * по количеству на складе; у элемента без таких атрибутов набор пуст (WHERE Код = -1).
      *
-     * Долг в процедуре считается как SUM(резервы) − kolWOUpak, поэтому «Заказать» (txtSV)
+     * Долг в процедуре считается как SUM(резервы) + проблемные − kolWOUpak, поэтому «Заказать» (txtSV)
      * в Access — вычисляемое поле: IIf([Недополучено]-[Долг]<0, [Долг]-[Недополучено], 0).
      *
      * @return array{rows:array, error:?string}
      */
-    public function analogs(int $skladId): array
+    public function analogs(int $skladId, int $rgm = 0): array
     {
         try {
-            $rows = $this->proc('dbo.xp_frmStRS1Analog ?', [$skladId])->queryAll();
+            $rows = $this->proc('dbo.xp_frmStRS1AnalogNew ?, ?', [$skladId, $rgm ? 1 : 0])->queryAll();
         } catch (\Throwable $e) {
-            Yii::error('xp_frmStRS1Analog ' . $skladId . ': ' . $e->getMessage(), __METHOD__);
+            Yii::error('xp_frmStRS1AnalogNew ' . $skladId . '/' . $rgm . ': ' . $e->getMessage(), __METHOD__);
             return ['rows' => [], 'error' => 'Не удалось получить аналоги: ' . $e->getMessage()];
         }
 
@@ -498,6 +508,9 @@ class StatService
      *     NedopolByNakl: fnRepaintFormStat меняет для них ControlSource подформы;
      *   - остальные виды: открытые позиции счетов (Количество − пришло > 0).
      *
+     * Источник подформы назначает общая функция SetRS4DopData (ID — «Код» текущего элемента);
+     * в виде b она же сортирует подформу по NedopolByNakl.
+     *
      * @return array{rows:array, error:?string}
      */
     public function sch(int $skladId, string $vid = '1'): array
@@ -513,7 +526,67 @@ class StatService
             return ['rows' => [], 'error' => 'Не удалось получить счета элемента: ' . $e->getMessage()];
         }
 
+        // В виде b SetRS4DopData сортирует подформу по NedopolByNakl (OrderBy, по возрастанию)
+        if ($vid === 'b') {
+            usort($rows, static fn($a, $b) => (float)($a['NedopolByNakl'] ?? 0) <=> (float)($b['NedopolByNakl'] ?? 0));
+        }
+
         return ['rows' => $rows, 'error' => null];
+    }
+
+    /**
+     * Срок поставки позиции счёта — СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s.
+     *
+     * VBA: календарь (adhDoCalendar), затем SetFirstSrokPost(AllID, СрокПоставки, FirstSrokPost)
+     * → dbo.xp_SetFirstSrokPost (параметры именованные: @dta, @Fdta, @AllID). Двойной щелчок по
+     * «Дата пост.» меняет СрокПоставки, по «1 дата пост.» — FirstSrokPost; вторая дата уходит прежней,
+     * а пустая — как 0, то есть 30.12.1899 (Nz(…, 0) и тип Date в VBA). Ошибка записи — «Не удалось
+     * проставить дату первой поставки» (SetFirstSrokPost возвращает False).
+     *
+     * Для «Дата пост.» затем вызывается IsExistGuiltyRes(Код элемента, дата): xp_GetFirstGuiltyRes
+     * (@SkladID, @Dta, @res nvarchar(1024) OUTPUT) возвращает текст предупреждения, если при такой
+     * дате находится «виновный» резерв; непустой текст Access показывает сообщением.
+     *
+     * @param string $spost текущий СрокПоставки строки ('YYYY-MM-DD…' или пусто)
+     * @param string $fpost текущий FirstSrokPost строки
+     * @return array{ok:bool, error:?string, warn:?string}
+     */
+    public function setSrokPost(int $allId, int $skladId, string $field, string $date, string $spost, string $fpost): array
+    {
+        if ($allId === 0 || !in_array($field, ['spost', 'fpost'], true) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return ['ok' => false, 'error' => 'Не выбрана позиция счёта или дата.', 'warn' => null];
+        }
+
+        $spost = $this->day($spost);
+        $fpost = $this->day($fpost);
+        if ($field === 'spost') {
+            $spost = $date;
+        } else {
+            $fpost = $date;
+        }
+
+        try {
+            ProcRunner::exec('dbo.xp_SetFirstSrokPost', ['AllID' => $allId, 'dta' => $spost, 'Fdta' => $fpost]);
+        } catch (\Throwable $e) {
+            Yii::error('xp_SetFirstSrokPost ' . $allId . ': ' . $e->getMessage(), __METHOD__);
+            return ['ok' => false, 'error' => 'Не удалось проставить дату первой поставки.', 'warn' => null];
+        }
+
+        // IsExistGuiltyRes — только при смене «Дата пост.»
+        $warn = null;
+        if ($field === 'spost' && $skladId > 0) {
+            $res = LegacySp::sp7($skladId, 'dbo.xp_GetFirstGuiltyRes', str_replace('-', '', $date), '', 50, 1024);
+            $warn = $res !== '' ? $res : null;
+        }
+
+        return ['ok' => true, 'error' => null, 'warn' => $warn];
+    }
+
+    /** 'YYYY-MM-DD…' → 'YYYY-MM-DD'; пустое значение — 30.12.1899 (Nz(…, 0) для даты в VBA). */
+    private function day(string $v): string
+    {
+        $d = substr($v, 0, 10);
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '1899-12-30';
     }
 
     /**
@@ -523,9 +596,8 @@ class StatService
      * Пять колонок списка (ColumnCount = 5): Ознакомлен («да»/«нет»), Заказ (NameProcess),
      * Ближ.старт, Кол.изд, Название (NameFile); порядок задаёт процедура — по «Ближ.старт».
      *
-     * В Access источник списка назначает общая функция SetRS4DopData (в выгрузке её нет).
-     * Состав колонок процедуры совпадает со списком, поэтому здесь список привязан
-     * к текущему элементу и грузится при выборе строки.
+     * В Access источник списка назначает общая функция SetRS4DopData в виде b:
+     * LstZakasTrack.RowSource = "exec dbo.xp_SkladTrackingZakLst " & Код текущего элемента.
      *
      * @return array{rows:array, error:?string}
      */
@@ -549,19 +621,20 @@ class StatService
      * Отметка об ознакомлении с заказом — LstZakasTrack_DblClick формы frmSt.
      *
      * VBA: CommonStartSP6(Column(1), "dbo.xp_SkladTrackingUpdOzn", CStr(Column(0)), , , 50) > 0,
-     * где Column(1) — «Заказ» (NameProcess), Column(0) — текущее значение «Ознакомлен»:
-     * процедура получает «нет», когда отметку ставят, и «да», когда снимают. При успехе (> 0)
-     * Access перечитывает список, при неудаче ничего не сообщает.
+     * где Column(1) — «Заказ» (номер заказа, NameProcess), Column(0) — текущее значение
+     * «Ознакомлен»: процедура (@ID int, @Dta nvarchar(50), @res tinyint OUTPUT) получает «нет»,
+     * когда отметку ставят (вставка в SubtblProcess4Tracking), и «да», когда снимают (удаление).
+     * При успехе (res = 1) Access перечитывает список, при неудаче ничего не сообщает.
      *
      * @return array{ok:bool, error:?string}
      */
     public function trackingOzn(string $order, string $ozn): array
     {
-        if ($order === '' || !in_array($ozn, ['да', 'нет'], true)) {
+        if (!ctype_digit($order) || !in_array($ozn, ['да', 'нет'], true)) {
             return ['ok' => false, 'error' => 'Не выбран заказ.'];
         }
 
-        $res = LegacySp::sp6Text($order, 'dbo.xp_SkladTrackingUpdOzn', $ozn, 0, 50);
+        $res = LegacySp::sp6((int)$order, 'dbo.xp_SkladTrackingUpdOzn', $ozn, 0, 50);
 
         return $res > 0
             ? ['ok' => true, 'error' => null]

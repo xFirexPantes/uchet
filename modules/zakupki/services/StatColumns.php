@@ -273,117 +273,85 @@ class StatColumns
     /**
      * Колонки подформы s (SubFrmStatSch): счета элемента, в виде b — история элемента.
      *
-     * Источник — exec dbo.xp_SubFrmStatSch @txtID, @Rgm. Дизайна подформы в выгрузке Forms/ нет,
-     * поэтому состав колонок собран из того, что известно:
-     *   - frmSt (fnRepaintFormStat) обращается к полям подформы Количество и Недополучено
-     *     (в виде b их ControlSource меняется на Кол и NedopolByNakl), к колонкам ProductDate,
-     *     WarrantyDate, WarrantySrok (видны только в виде b) и к кнопке ShowSch;
-     *   - вне вида b процедура отдаёт открытые позиции счетов (НомерСчета, ДатаСчета, Количество,
-     *     Недополучено, СрокПоставки, Организация, Покупатель, …), в виде b — историю элемента
-     *     (xp_HistoryElem: приход и оплаты, сроки, гарантия).
+     * Состав, порядок и подписи — по дизайну подформы: поля области данных слева направо (Left),
+     * подписи — заголовок формы (Надпись18…36):
+     *   НомерСчета (56), ДатаСчета (1133) — общая подпись «Номер и дата счёта»;
+     *   Количество (1965) «Кол-во», Недополучено (2895) «Недопол.», СрокПоставки (3815) «Дата пост.»,
+     *   FirstSrokPost (4820) «1 дата пост.», Организация — поле «Продавец» (5835), Покупатель (7485),
+     *   Probl (9180) «Проб», кнопка ShowSch (9637), ProductDate (9645) «Дата произв.»,
+     *   WarrantyDate (10830) «Годен до», WarrantySrok (12960) «Срок годн.».
+     * Скрыты в форме PredShcID, Код, AllID, WarrantyExpired, Srt; прочих полей процедуры
+     * в подформе нет, поэтому они не выводятся.
      *
-     * Подписи и ширины полей истории — как во вкладке «История» карточки элемента
-     * (subfrmObnovlen1, ElemService::COLS). Ширины колонок счетов ориентировочные.
-     * Поля, которых здесь нет, выводятся в конце как есть.
+     * В виде b fnRepaintFormStat меняет источник двух полей — «Кол-во» ← Кол, «Недопол.» ←
+     * NedopolByNakl — и показывает колонки даты производства и годности (SCH_B_ONLY).
+     * Общая подпись «Номер и дата счёта» здесь разделена на две: «Номер счёта», «Дата счёта».
+     *
+     * Ширины — из дизайна, твипы / 15 → px, как в Access.
      *
      * @var array<string, array{0:string,1:int,2:bool}>
      */
     public const SCH_META = [
-        // счета (все виды, кроме b)
-        'НомерСчета'      => ['№ счёта', 110, false],
-        'ДатаСчета'       => ['Дата счёта', 80, false],
-        'Организация'     => ['Организация', 220, false],
-        'Покупатель'      => ['Покупатель', 120, false],
-        'Количество'      => ['Кол-во', 70, true],
-        'Недополучено'    => ['Недополучено', 90, true],
-        'СрокПоставки'    => ['Срок поставки', 90, false],
-        'Probl'           => ['Проблема', 70, false],
-        // те же места подформы в виде b (ControlSource меняет fnRepaintFormStat)
-        'Кол'             => ['Кол-во', 70, true],
-        'NedopolByNakl'   => ['Недополучено', 90, true],
-        'ProductDate'     => ['Дата выпуска', 94, false],
-        'WarrantySrok'    => ['Срок гарантии', 94, false],
-        'WarrantyDate'    => ['Гарантия до', 94, false],
-        // история элемента (вид b): остальное — как во вкладке «История» карточки
-        'НомерНакладной'   => ['№ накладной', 76, false],
-        'ДатаНакладной'    => ['Дата накладной', 62, false],
-        'ЦенаОптовая'      => ['Опт, $.', 60, true],
-        'Цена с НДС (руб)' => ['Цена с НДС (руб)', 78, true],
-        'ТочноеНазвание'   => ['Точное название', 285, false],
-        'Prim'             => ['Примечание', 200, false],
-        'IsProblem'        => ['Проблема', 60, false],
-        'Кто'              => ['Кто', 60, false],
-        'Когда'            => ['Когда', 80, false],
-        'План.дата'        => ['План. дата', 80, false],
-        'Оплачен'          => ['Оплачен', 80, false],
-        'План.срок'        => ['План. срок', 80, false],
-        'Реал.срок'        => ['Реал. срок', 80, false],
-        'DelayedDays'      => ['Задержка, дн.', 70, true],
-        'ГТД'              => ['ГТД', 155, false],
-        'Страна'           => ['Страна', 80, false],
-        'KolDataCode'      => ['Кол-во кодов', 80, true],
-        'Ostatok'          => ['Остаток', 80, true],
-        'FirmaBig'         => ['Фирма', 120, false],
+        'НомерСчета'    => ['Номер счёта', 72, false],
+        'ДатаСчета'     => ['Дата счёта', 55, false],
+        'Количество'    => ['Кол-во', 62, true],
+        'Недополучено'  => ['Недопол.', 61, true],
+        'СрокПоставки'  => ['Дата пост.', 67, false],
+        'FirstSrokPost' => ['1 дата пост.', 69, false],
+        'Организация'   => ['Продавец', 110, false],
+        'Покупатель'    => ['Покупатель', 114, false],
+        'Probl'         => ['Проб', 31, false],
+        'ProductDate'   => ['Дата произв.', 79, false],
+        'WarrantyDate'  => ['Годен до', 143, false],
+        'WarrantySrok'  => ['Срок годн.', 72, false],
+        // те же поля подформы в виде b (ControlSource меняет fnRepaintFormStat)
+        'Кол'           => ['Кол-во', 62, true],
+        'NedopolByNakl' => ['Недопол.', 61, true],
     ];
 
     /**
-     * Порядок колонок подформы s. В наборе присутствует либо «Количество» с «Недополучено»
-     * (счета), либо «Кол» с «NedopolByNakl» (история), поэтому места не пересекаются.
+     * Порядок колонок — по Left полей подформы. «Количество»/«Кол» и «Недополучено»/«NedopolByNakl» —
+     * одни и те же поля в разных видах, поэтому в наборе присутствует только одна пара.
      */
     public const SCH_ORDER = [
-        'НомерСчета', 'ДатаСчета', 'Организация', 'Покупатель',
-        'Количество', 'Кол', 'Недополучено', 'NedopolByNakl',
-        'СрокПоставки', 'Probl', 'IsProblem',
-        'ProductDate', 'WarrantySrok', 'WarrantyDate',
+        'НомерСчета', 'ДатаСчета', 'Количество', 'Кол', 'Недополучено', 'NedopolByNakl',
+        'СрокПоставки', 'FirstSrokPost', 'Организация', 'Покупатель', 'Probl',
+        'ProductDate', 'WarrantyDate', 'WarrantySrok',
     ];
 
-    /** Колонки-даты подформы s: выводятся как в Access, dd.mm.yy. */
-    public const SCH_DATES = ['ДатаСчета', 'СрокПоставки', 'ProductDate', 'WarrantyDate', 'ДатаНакладной'];
+    /** Колонки даты производства и годности: в форме скрыты, включаются только в виде b. */
+    public const SCH_B_ONLY = ['ProductDate', 'WarrantyDate', 'WarrantySrok'];
 
-    /**
-     * Служебные поля подформы s.
-     *
-     * PredShcID и AllID — ключи; Tip, OverrideProblem — признаки; данные самого элемента
-     * (Код, Элемент, Серия, …) повторяются в каждой строке — они уже есть в строке списка.
-     * Технические поля истории (UpKoef, IDSchEl, ImportDate, …) скрыты и во вкладке «История»
-     * карточки элемента (ElemService::COLS).
-     */
-    public const SCH_HIDDEN = [
-        'PredShcID', 'AllID', 'Tip', 'OverrideProblem',
-        'Код', 'Элемент', 'Серия', 'Наименование', 'Номинал', 'Корпус', 'Изготовитель',
-        'ГдеКупил', 'ПримечаниеДолг', 'Kolvo',
-        'UpKoef', 'Repl4Kfs', 'Реал.дата', 'kolPhoto', 'IDSchEl', 'WarrantyExpired',
-        'InSklad', 'ImportDate', 'AdditFile',
+    /** Колонки-даты подформы (Format dd.mm.yy). */
+    public const SCH_DATES = [
+        'ДатаСчета', 'СрокПоставки', 'FirstSrokPost', 'ProductDate', 'WarrantyDate', 'WarrantySrok',
     ];
 
+    /** Колонка «Проб» — красным (ForeColor = 255). */
+    public const SCH_RED = ['Probl'];
+
+    /** Сроки, которые меняются двойным щелчком: календарь → SetFirstSrokPost (xp_SetFirstSrokPost). */
+    public const SCH_EDIT_DATES = ['СрокПоставки', 'FirstSrokPost'];
+
     /**
-     * Колонки подформы s по фактическим полям результата.
+     * Колонки подформы s по фактическим полям результата — только поля дизайна.
      *
      * @param array  $rows строки источника
-     * @param string $vid  вид списка: в виде b признак IsProblem остаётся (в истории нет готовой
-     *                     колонки Probl), в остальных видах скрыт — Probl уже выведен
+     * @param string $vid  вид списка: в виде b показываются колонки гарантии (SCH_B_ONLY)
      * @return array<int, array{0:string,1:string,2:int,3:bool}> [поле, подпись, ширина, вправо]
      */
     public static function schColumns(array $rows, string $vid = ''): array
     {
-        $hidden = $vid === 'b' ? self::SCH_HIDDEN : array_merge(self::SCH_HIDDEN, ['IsProblem']);
-
         $fields = [];
         foreach ($rows as $r) {
-            foreach (array_keys($r) as $k) {
-                if (!in_array($k, $hidden, true)) $fields[$k] = true;
-            }
+            foreach (array_keys($r) as $k) $fields[$k] = true;
         }
 
         $out = [];
         foreach (self::SCH_ORDER as $f) {
             if (!isset($fields[$f])) continue;
-            [$title, $width, $right] = self::SCH_META[$f] ?? [$f, 0, false];
-            $out[] = [$f, $title, $width, $right];
-            unset($fields[$f]);
-        }
-        foreach (array_keys($fields) as $f) {
-            [$title, $width, $right] = self::SCH_META[$f] ?? [$f, 0, false];
+            if ($vid !== 'b' && in_array($f, self::SCH_B_ONLY, true)) continue;
+            [$title, $width, $right] = self::SCH_META[$f];
             $out[] = [$f, $title, $width, $right];
         }
         return $out;

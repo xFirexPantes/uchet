@@ -158,6 +158,7 @@ class StatController extends BaseController
             'html'  => $this->renderPartial('_sch', [
                 'rows'  => $res['rows'],
                 'cols'  => StatColumns::schColumns($res['rows'], $vid),
+                'vid'   => $vid,
                 'empty' => $vid === 'b' ? 'Записей нет' : 'Открытых счетов нет',
                 'error' => $res['error'],
             ]),
@@ -217,21 +218,25 @@ class StatController extends BaseController
     }
 
     /**
-     * Аналоги текущего элемента — подформа аналогов «Статистики» (subFrmStAnalog).
+     * Аналоги текущего элемента — подформа subFrmStAnalog1 формы frmSt.
      *
-     * Грузятся по щелчку по строке списка, как Form_Current подформы в Access.
+     * Грузятся по щелчку по строке списка. Режим rgm — группа «Аналоги» формы (OptionGroup Analog):
+     * 0 — «Полные аналоги», 1 — «По номиналу» (видна только для резисторов и конденсаторов).
+     * В виде b подформа в Access скрыта.
      *
-     * @legacy frmMinimum: SubFrmStAnalog.Form_Current → exec xp_frmStRS1Analog(Me![Код])
+     * @legacy frmSt: SetRS4DopData → exec xp_frmStRS1AnalogNew Код, Analog; Analog_AfterUpdate;
+     *         fnRepaintFormStat (Case "b": subFrmStAnalog1.Visible = False);
+     *         ПолеСоСписком24_AfterUpdate (вид 5 — в аналогах скрыть «Минимум» и «Заказать»)
      */
-    public function actionAnalogs(int $id)
+    public function actionAnalogs(int $id, int $rgm = 0, string $vid = '')
     {
-        $res = (new StatService())->analogs($id);
+        $res = (new StatService())->analogs($id, $rgm);
 
         Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
         return [
             'html'  => $this->renderPartial('_analogs', [
                 'rows'  => $res['rows'],
-                'cols'  => StatService::analogColumns($res['rows']),
+                'cols'  => StatService::analogColumns($res['rows'], $vid),
                 'error' => $res['error'],
             ]),
             'count' => count($res['rows']),
@@ -264,7 +269,9 @@ class StatController extends BaseController
      *
      * @legacy frmMinimum: Поле18_DblClick (xp_SkladUpdPrim), SostProblEl_DblClick (xp_SkladTrackingUpdComm),
      *         txtID_DblClick (frmfndStatus 25 → xp_StatWorkWithProblemUpdSost);
-     *         frmSt: LstZakasTrack_DblClick (xp_SkladTrackingUpdOzn)
+     *         frmSt: LstZakasTrack_DblClick (xp_SkladTrackingUpdOzn);
+     *         SubFrmStatSch: СрокПоставки_DblClick, FirstSrokPost_DblClick (SetFirstSrokPost → xp_SetFirstSrokPost;
+     *         IsExistGuiltyRes → xp_GetFirstGuiltyRes)
      */
     public function actionAct()
     {
@@ -294,6 +301,9 @@ class StatController extends BaseController
             'NotRec' => $id > 0
                 ? $svc->toggleNotRec($id)
                 : ['ok' => false, 'error' => 'Не указан элемент.'],
+            // СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s: xp_SetFirstSrokPost (+ xp_GetFirstGuiltyRes)
+            'SrokPost' => $svc->setSrokPost((int)($post['allid'] ?? 0), $id, (string)($post['field'] ?? ''),
+                (string)($post['date'] ?? ''), (string)($post['spost'] ?? ''), (string)($post['fpost'] ?? '')),
             // LstZakasTrack_DblClick: xp_SkladTrackingUpdOzn(«Заказ», текущее значение «Ознакомлен»)
             'Ozn' => $svc->trackingOzn((string)($post['name'] ?? ''), (string)($post['ozn'] ?? '')),
             default => ['ok' => false, 'error' => 'Неизвестное действие.'],
