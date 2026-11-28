@@ -2,7 +2,7 @@
 title: Статистика
 access_form: frmSt
 tz: []
-procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
+procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_frmStChkEl, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
 perm: form:frmSt
 ---
 
@@ -94,6 +94,11 @@ perm: form:frmSt
 - Двойной щелчок по строке открывает карточку элемента (`/sklad/elem/view?id=…`, форма Access `Fobnovlen1`)
   в отдельном окне — как `OpenKartElem` в Access. Список остаётся на месте.
 
+## Выбор элементов и групповое примечание
+- Первая колонка списка — галочка (`CheckBox chk` подформы frmMinimum). Клик вызывает `xp_frmStChkEl` с кодом элемента: отметки нет — ставится, есть — снимается (хранятся в `dbo.tmpIDs`, `Tip = 104`, по пользователю). Поле `chk` процедур списка показывает состояние. После клика список перечитывается с возвратом к текущей записи (`Form_Timer`).
+- Кнопка «Групповое примечание» (`btnChgPrimGroup`, в футере списка): сначала `xp_frmStChkEl` с `-1` — число отмеченных. `0` — «Нет выбранных элементов», `-2` — «У Вас нет прав на данное действие» (в текущей версии процедуры эта ветка отключена), иначе открывается окно «Примечание элемента» (`frmShowPrim`, ветка 83). Текст сохраняется для всех отмеченных процедурой `xp_SkladUpdPrim` с нулевым кодом: `1` — список перечитывается, `2` — «У Вас нет прав на данное действие», иначе — «Не удалось изменить примечание».
+- Сброс выбора: в Access `Form_Load` вызывает `xp_frmStChkEl` с нулём. В вебе страница перезагружается при каждой смене фильтров, поэтому сброс происходит только при открытии экрана снаружи (из меню, по ссылке). Внутренние ссылки и форма фильтров несут признак `stay` — при работе с фильтрами выбор сохраняется.
+
 ## Двойной щелчок по колонке
 Разные колонки списка ведут себя по-разному — так же, как обработчики `*_DblClick` подформы `frmMinimum`.
 
@@ -106,7 +111,7 @@ perm: form:frmSt
 | Примечание | правка примечания элемента, до 500 символов (`xp_SkladUpdPrim`); ответ 2 — «нет прав» |
 | `SostProblEl` | только вид `b`: комментарий производства, до 1024 символов (`xp_SkladTrackingUpdComm`) |
 | `DfltIsp` | только вид `b`: просмотр «Информация» |
-| Служебные (`LowR`, `NotRec`, `VP5`, `NoAnalog`, `KolPok`, `FZ275Kol`, `RequestSch`, `IDInvoice`, `OrderKat`, `chk`, `MainPlace`, `IDCursor`) | ничего — в Access у них обработчик не задан |
+| Служебные (`LowR`, `NotRec`, `VP5`, `NoAnalog`, `KolPok`, `FZ275Kol`, `RequestSch`, `IDInvoice`, `OrderKat`, `MainPlace`, `IDCursor`) | ничего — в Access у них обработчик не задан |
 
 После сохранения примечания, комментария или состояния список перечитывается и возвращается к той же записи по «Код» — как `Form_Timer` / `StndOnLne` в Access.
 
@@ -246,4 +251,3 @@ perm: form:frmSt
 - Виды `9` и `a` вызываются штатно (`xp_frmStNewRS9_0`, `xp_frmStNewRSa_0`). Их результат строится по `dbo.Sklad1C` с `Who = CURRENT_USER`; таблицу наполняет `PrepareMinKolFrom1C` вне формы `frmSt` — при незаполненной таблице список будет пустым (как и в Access).
 - Форма переноса элемента `frmMoveEl` (двойной щелчок по «ГдеКупил» = «ПЕРЕЛОЖИТЬ НА СКЛАДЕ») не перенесена: показывается сообщение.
 - Фильтр по счетам (`filt1`/`filt2`/`filt3`, временная таблица `#tblTmpSt`) — вторая очередь.
-- Групповое примечание (`btnChgPrimGroup`) — вторая очередь.

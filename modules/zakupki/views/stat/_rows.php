@@ -31,7 +31,7 @@ $flags = (array)($flags ?? []);
 
 if (!$rows): ?>
     <tr>
-        <td class="empty" colspan="<?= max(1, count($cols)) ?>"><?= Html::encode($empty) ?></td>
+        <td class="empty" colspan="<?= max(1, count($cols) + 1) ?>"><?= Html::encode($empty) ?></td>
     </tr>
 <?php endif ?>
 <?php foreach ($rows as $r):
@@ -42,6 +42,10 @@ if (!$rows): ?>
     $sost = (int)($r['SostProblEl'] ?? 0);
     $isB  = $vid === 'b'; ?>
     <tr<?= $rowBg ? ' style="background:' . $rowBg . '"' : '' ?><?= $code !== '' ? ' data-code="' . Html::encode($code) . '"' : '' ?><?= isset($r['Элемент']) && is_scalar($r['Элемент']) ? ' data-el="' . Html::encode((string)$r['Элемент']) . '"' : '' ?>>
+        <?php /* CheckBox chk подформы frmMinimum: отметка элемента для «Группового примечания».
+                 Chk_MouseDown → xp_frmStChkEl(Код) переключает отметку, состояние — поле chk */ ?>
+        <td class="g-chk"><?php if ($code !== ''): ?><input type="checkbox" class="vh-chk" data-act="Chk" data-code="<?= Html::encode($code) ?>"
+                   title="Отметить для группового примечания"<?= !empty($r['chk']) ? ' checked' : '' ?>><?php endif ?></td>
         <?php foreach ($cols as [$f, , , $right]):
             $style = [];
             $c     = '';   // цвет текста

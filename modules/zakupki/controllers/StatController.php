@@ -35,11 +35,19 @@ class StatController extends BaseController
      * StatFilter::applyViewRules(), поэтому в ссылке может прийти любой набор параметров.
      *
      * @doc    stat/index
-     * @legacy frmSt: ПолеСоСписком24_AfterUpdate (fnRepaintFormStat), fltZ1_AfterUpdate, FZ275_AfterUpdate,
-     *         fltStatProblEl_AfterUpdate, cboflt_AfterUpdate; frmMinimum: FindElem_Change (FillStat)
+     * @legacy frmSt: Form_Load (xp_frmStChkEl 0 — сброс выбора), ПолеСоСписком24_AfterUpdate (fnRepaintFormStat),
+     *         fltZ1_AfterUpdate, FZ275_AfterUpdate, fltStatProblEl_AfterUpdate, cboflt_AfterUpdate;
+     *         frmMinimum: FindElem_Change (FillStat)
      */
     public function actionIndex()
     {
+        // Form_Load: CommonStartSP1(0, "dbo.xp_frmStChkEl", 0) — сброс выбора элементов при открытии формы.
+        // Страница здесь перезагружается при каждой смене фильтров, поэтому сбрасываем только при
+        // открытии экрана снаружи: внутренние ссылки и форма фильтров несут признак stay.
+        if (!Yii::$app->request->get('stay')) {
+            (new StatService())->clearChk();
+        }
+
         $res = $this->load();
 
         return $this->render('index', [
@@ -265,10 +273,12 @@ class StatController extends BaseController
 
     /**
      * Действия по строке списка: примечание, комментарий производства, состояние проблемы,
-     * отметка об ознакомлении с заказом (список LstZakasTrack, вид b).
+     * отметка об ознакомлении с заказом (список LstZakasTrack, вид b), галочка выбора элемента;
+     * групповое примечание выбранным элементам и число выбранных.
      *
      * @legacy frmMinimum: Поле18_DblClick (xp_SkladUpdPrim), SostProblEl_DblClick (xp_SkladTrackingUpdComm),
      *         txtID_DblClick (frmfndStatus 25 → xp_StatWorkWithProblemUpdSost);
+     *         Chk_MouseDown, btnChgPrimGroup_Click (xp_frmStChkEl, xp_SkladUpdPrim 0);
      *         frmSt: LstZakasTrack_DblClick (xp_SkladTrackingUpdOzn);
      *         SubFrmStatSch: СрокПоставки_DblClick, FirstSrokPost_DblClick (SetFirstSrokPost → xp_SetFirstSrokPost;
      *         IsExistGuiltyRes → xp_GetFirstGuiltyRes)
@@ -301,6 +311,14 @@ class StatController extends BaseController
             'NotRec' => $id > 0
                 ? $svc->toggleNotRec($id)
                 : ['ok' => false, 'error' => 'Не указан элемент.'],
+            // Chk_MouseDown: CommonStartSP1(txtID, xp_frmStChkEl, 0) — галочка выбора элемента
+            'Chk' => $id > 0
+                ? $svc->toggleChk($id)
+                : ['ok' => false, 'error' => 'Не указан элемент.'],
+            // btnChgPrimGroup_Click: CommonStartSP1(-1, xp_frmStChkEl, 0) — число выбранных элементов
+            'ChkCount' => $svc->chkCount(),
+            // btnChgPrimGroup_Click: CommonStartSP6(0, xp_SkladUpdPrim, текст, 500) — всем выбранным элементам
+            'PrimGroup' => $svc->setGroupPrim((string)($post['text'] ?? '')),
             // СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s: xp_SetFirstSrokPost (+ xp_GetFirstGuiltyRes)
             'SrokPost' => $svc->setSrokPost((int)($post['allid'] ?? 0), $id, (string)($post['field'] ?? ''),
                 (string)($post['date'] ?? ''), (string)($post['spost'] ?? ''), (string)($post['fpost'] ?? '')),

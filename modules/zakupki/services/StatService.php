@@ -740,6 +740,78 @@ class StatService
     }
 
     /**
+     * Галочка выбора элемента — CheckBox chk подформы frmMinimum (первая колонка списка).
+     *
+     * VBA: Chk_MouseDown → CommonStartSP1(Me!txtID, "dbo.xp_frmStChkEl", 0), затем Form_Timer
+     * (перезапрос списка с возвратом к текущей записи). Процедура (@ID int, @res int OUTPUT)
+     * меняет отметку элемента: нет в наборе — добавляет, есть — убирает (dbo.tmpIDs,
+     * Tip = 104, Who = CURRENT_USER); поле chk процедур списка показывает отметку.
+     * Результат в Access не проверяется.
+     *
+     * @return array{ok:bool, error:?string}
+     */
+    public function toggleChk(int $id): array
+    {
+        if ($id <= 0) {
+            return ['ok' => false, 'error' => 'Не указан элемент.'];
+        }
+
+        LegacySp::sp1($id, 'dbo.xp_frmStChkEl', 0);
+
+        return ['ok' => true, 'error' => null];
+    }
+
+    /**
+     * Сброс выбора элементов — Form_Load формы frmSt: CommonStartSP1(0, "dbo.xp_frmStChkEl", 0).
+     * Процедура удаляет все отметки текущего пользователя (dbo.tmpIDs, Tip = 104).
+     */
+    public function clearChk(): void
+    {
+        LegacySp::sp1(0, 'dbo.xp_frmStChkEl', 0);
+    }
+
+    /**
+     * Число выбранных элементов — btnChgPrimGroup_Click подформы frmMinimum:
+     * CommonStartSP1(-1, "dbo.xp_frmStChkEl", 0). 0 — «Нет выбранных элементов»,
+     * -2 — «У Вас нет прав на данное действие» (в текущей версии процедуры эта ветка отключена:
+     * сразу после проверки права стоит set @res = 0), больше 0 — число отмеченных.
+     *
+     * @return array{ok:bool, count:int, error:?string}
+     */
+    public function chkCount(): array
+    {
+        $n = LegacySp::sp1(-1, 'dbo.xp_frmStChkEl', 0);
+
+        if ($n === -2) {
+            return ['ok' => false, 'count' => 0, 'error' => 'У Вас нет прав на данное действие'];
+        }
+        if ($n <= 0) {
+            return ['ok' => false, 'count' => 0, 'error' => 'Нет выбранных элементов'];
+        }
+        return ['ok' => true, 'count' => $n, 'error' => null];
+    }
+
+    /**
+     * Групповое примечание — btnChgPrimGroup_Click подформы frmMinimum: текст из окна frmShowPrim (83)
+     * сохраняется для всех выбранных элементов процедурой xp_SkladUpdPrim с нулевым кодом:
+     * CommonStartSP6(0, "dbo.xp_SkladUpdPrim", OldLine, , , 500).
+     * 1 — изменено (список перечитывается), 2 — «У Вас нет прав на данное действие»,
+     * иначе — «Не удалось изменить примечание».
+     *
+     * @return array{ok:bool, error:?string}
+     */
+    public function setGroupPrim(string $text): array
+    {
+        $res = LegacySp::sp6(0, 'dbo.xp_SkladUpdPrim', $text, 0, 500);
+
+        return match ($res) {
+            1       => ['ok' => true, 'error' => null],
+            2       => ['ok' => false, 'error' => 'У Вас нет прав на данное действие'],
+            default => ['ok' => false, 'error' => 'Не удалось изменить примечание'],
+        };
+    }
+
+    /**
      * Признаки строк для раскраски «Наименование» — ConditionalFormat14 подформы frmMinimum.
      *
      * VBA:

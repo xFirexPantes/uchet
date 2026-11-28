@@ -5271,5 +5271,52 @@ RETURN
 end
 END
 
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_frmStChkEl]    Дата создания скрипта: 28.11.2026 23:05:01 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_frmStChkEl] 
+(@ID int=0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET  @res = 0 
+if @ID = -1 begin
+	select @res = case when COUNT(*)>0 then 0 else -2 end from dbo.SubPermissions with (nolock)
+	WHERE IDPerm = 'UPDPrimSklad' and usr = CURRENT_USER
+	set @res = 0
+	if @res = 0 begin
+		SELECT @res = count(*) FROM dbo.tmpIDs with (nolock) WHERE dbo.tmpIDs.Tip = 104 and dbo.tmpIDs.Who = CURRENT_USER	
+	end
+	RETURN
+end
+else begin
+	if @ID = 0 begin 
+		delete from dbo.tmpIDs WHERE dbo.tmpIDs.Tip = 104 and dbo.tmpIDs.Who = CURRENT_USER
+		SET @res = 1
+		RETURN
+	end
+	else begin
+		SELECT @res = count(*) FROM dbo.tmpIDs with (nolock) WHERE dbo.tmpIDs.ID = @ID and dbo.tmpIDs.Tip = 104 and dbo.tmpIDs.Who = CURRENT_USER
+		if @res = 0 begin
+			insert into dbo.tmpIDs(ID,Tip,Who)
+			SELECT @ID,104,CURRENT_USER 
+			SET @res = 1
+		end
+		else begin
+			delete from dbo.tmpIDs WHERE dbo.tmpIDs.ID = @ID and dbo.tmpIDs.Tip = 104 and dbo.tmpIDs.Who = CURRENT_USER
+			SET @res = 1
+		end
+	end
+end
+END
 
 

@@ -60,10 +60,11 @@ $showWhat   = $filter->showWhat();
 
 // Ссылки собираем от текущих значений фильтра, чтобы смена одного параметра не теряла остальные.
 // Пустые значения выбрасываем, иначе в адресе копятся «?fnd=&city=&post=…».
+// stay — признак внутренней навигации: при переходе по таким ссылкам выбор элементов (галочки) не сбрасывается.
 $attrs = array_filter($filter->getAttributes(), static fn($v) => $v !== '' && $v !== null);
-$base = ['index'] + $attrs;
-$noDates = ['index'] + array_diff_key($attrs, ['dateS' => 1, 'datePo' => 1]);
-$noSort = ['index'] + array_merge($attrs, ['sort' => '', 'dir' => 'asc']);
+$base = ['index', 'stay' => 1] + $attrs;
+$noDates = ['index', 'stay' => 1] + array_diff_key($attrs, ['dateS' => 1, 'datePo' => 1]);
+$noSort = ['index', 'stay' => 1] + array_merge($attrs, ['sort' => '', 'dir' => 'asc']);
 
 // Выбранные фирмы для мультивыбора: «%» — все
 $selFirms = $filter->f === '%' || $filter->f === ''
@@ -108,6 +109,9 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
     <form method="get" action="<?= Url::to(['index']) ?>" id="frmSt" class="vh-form vh-pane-main">
         <?= Html::hiddenInput('sort', $filter->sort) ?>
         <?= Html::hiddenInput('dir', $filter->dir) ?>
+        <?php /* Признак внутренней навигации: страница перезагружена из самой формы (фильтры, сортировка),
+                 а не открыта снаружи — выбор элементов (галочки) при этом сохраняется */ ?>
+        <?= Html::hiddenInput('stay', '1') ?>
         <?php /* Вид на момент отправки: по нему StatFilter понимает, что вид сменили,
                  и применяет правила fnRepaintFormStat (fltZ1). При обычной отправке
                  vidPrev == vid, и выбор пользователя не перебивается. */ ?>
@@ -341,12 +345,16 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
             <div class="vh-list-scroll">
                 <table class="vh-list" id="stList">
                     <colgroup>
+                        <col style="width:26px">
                         <?php foreach ($cols as [$f, , $w]): ?>
                             <col<?= $w ? ' style="width:' . (int)$w . 'px"' : '' ?>>
                         <?php endforeach ?>
                     </colgroup>
                     <thead>
                     <tr>
+                        <?php /* CheckBox chk подформы frmMinimum — самая левая колонка: выбор элементов
+                                 для «Группового примечания» (xp_frmStChkEl) */ ?>
+                        <th title="Отметьте элементы, чтобы задать им общее примечание">&#9744;</th>
                         <?php foreach ($cols as [$f, $title, , $right]):
                             $next = ($filter->sort === $f && $filter->dir === 'asc') ? 'desc' : 'asc';
                             $cls = $filter->sort === $f ? ($filter->dir === 'desc' ? 'desc' : 'asc') : ''; ?>
@@ -407,6 +415,10 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                 <?php if ($footer['warn']): ?>
                     <span class="vh-foot-warn" title="Вид 1 учитывает тех.запас, остальные — нет">Выборка без учёта тех.запаса</span>
                 <?php endif ?>
+
+                <?php /* btnChgPrimGroup подформы frmMinimum: примечание всем отмеченным галочками элементам */ ?>
+                <button type="button" class="vh-btn" id="stPrimGroup"
+                        title="Задать примечание всем отмеченным элементам">Групповое примечание</button>
 
                 <button type="submit" class="vh-btn" title="Перечитать список с новыми значениями">Применить</button>
             </div>
@@ -836,6 +848,8 @@ input[type=date].vh-inp { padding:0 .2rem; }
 /* Подформа s: сроки меняются двойным щелчком (СрокПоставки_DblClick / FirstSrokPost_DblClick) */
 .vh-list td.sch-edit { cursor:pointer; text-decoration:underline dotted; }
 .vh-list td.sch-btn { white-space:nowrap; }
+/* Колонка выбора элементов (CheckBox chk подформы frmMinimum) */
+.vh-list td.g-chk { text-align:center; }
 
 /* Диалог текста (frmShowPrim): примечание, комментарий, выбор состояния */
 .vh-sdlg { position:fixed; inset:0; z-index:1050; display:flex; align-items:center; justify-content:center;
@@ -1242,6 +1256,7 @@ $this->registerJs(<<<'JS'
      * RequestSch_MouseDown / NotRec_MouseDown: галки «Счёт запр.» и «Не рек».
      * Access переключает флаг процедурой UpdateNotRecFlg(txtID, "ReqSch"|"NotRec")
      * и перезапрашивает строку (StndOnLne). Запрос идёт через postAct — он добавляет CSRF-токен.
+     * Галка выбора элемента (Chk_MouseDown → xp_frmStChkEl) идёт тем же путём: data-act="Chk".
      */
     tbl.addEventListener('change', async e => {
         const chk = e.target.closest('input.vh-chk');
@@ -1265,6 +1280,18 @@ $this->registerJs(<<<'JS'
             chk.disabled = false;
         }
     });
+
+    // btnChgPrimGroup_Click: CommonStartSP1(-1, xp_frmStChkEl, 0) — 0 «Нет выбранных элементов»,
+    // -2 «У Вас нет прав на данное действие»; иначе окно примечания (frmShowPrim 83) и
+    // CommonStartSP6(0, xp_SkladUpdPrim, текст, 500) для всех отмеченных; при коде 1 — Form_Timer.
+    const grpBtn = document.getElementById('stPrimGroup');
+    if (grpBtn && cfg.actUrl) {
+        grpBtn.addEventListener('click', async () => {
+            const c = await postAct({ act: 'ChkCount', id: 0 });
+            if (!c.ok) { alert(c.error || 'Нет выбранных элементов'); return; }
+            editText('Примечание элемента', '', 500, 0, 'PrimGroup');
+        });
+    }
 
     /**
      * Подсказка по колонке — Descr.Caption главной формы frmSt, который подставляли
