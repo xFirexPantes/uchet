@@ -30,8 +30,10 @@ if ($error): ?>
         </tr>
         </thead>
         <tbody>
-        <?php foreach ($rows as $r): ?>
-            <tr>
+        <?php foreach ($rows as $r):
+            // Код строки — «Код» аналога: по текущей записи подформы btnShowEl_Click открывает карточку
+            ?>
+            <tr data-code="<?= Html::encode(isset($r['Код']) && is_scalar($r['Код']) ? (string)$r['Код'] : '') ?>">
                 <?php foreach ($cols as [$f, , , $right]):
                     $v = $r[$f] ?? '';
                     if (is_bool($v)) $v = $v ? 'да' : ''; ?>

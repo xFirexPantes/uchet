@@ -495,6 +495,11 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                     <label class="vh-radio"><input type="radio" name="stAnRgm" value="0" checked> Полные аналоги</label>
                     <label class="vh-radio"><input type="radio" name="stAnRgm" value="1"> По номиналу</label>
                 </span>
+                <?php /* btnShowEl (подсказка в Access «Карточка элемента»): карточка текущей записи подформы
+                         аналогов, с отрицательным кодом — признак РГМ. Вместе с подформой скрывается только
+                         в виде b (fnRepaintFormStat, Case "b") — там панели аналогов нет. */ ?>
+                <button type="button" class="vh-btn vh-btn-xs" id="stAnCard" disabled
+                        title="Карточка элемента из выбранной строки аналогов">Карточка</button>
                 <span id="stAnInfo">выберите строку в списке</span>
             </span>
         </div>
@@ -925,6 +930,33 @@ $this->registerJs(<<<'JS'
     let busy = false;
     let last = Date.now();
 
+    /* Текущая запись подформы аналогов (subFrmStAnalog1): щелчок по строке делает её текущей,
+       btnShowEl_Click открывает карточку этого элемента. anCur — «Код» строки аналогов. */
+    const anBox     = document.getElementById('stAnBox');
+    const anCardBtn = document.getElementById('stAnCard');
+    let anCur = '';
+    function setAnCur(code) {
+        anCur = code || '';
+        if (anBox) {
+            [...anBox.querySelectorAll('#stAnList tbody tr[data-code]')].forEach(tr => tr.classList.toggle('sel', !!anCur && tr.dataset.code === anCur));
+        }
+        if (anCardBtn) anCardBtn.disabled = !anCur;
+    }
+    if (anBox) {
+        anBox.addEventListener('click', e => {
+            const tr = e.target.closest('#stAnList tbody tr[data-code]');
+            if (tr) setAnCur(tr.dataset.code);
+        });
+    }
+    if (anCardBtn) {
+        // btnShowEl_Click: DoCmd.OpenForm "fObnovlen1", ..., acDialog, -Код — отрицательный код, признак РГМ
+        anCardBtn.addEventListener('click', () => {
+            if (!anCur) return;
+            if (!anBox.querySelector('#stAnList tbody tr[data-code="' + anCur + '"]')) { setAnCur(''); return; }   // строка уже ушла
+            openCard('-' + anCur);
+        });
+    }
+
     const setCur = code => {
         cur = code || '';
         [...body.rows].forEach(tr => tr.classList.toggle('sel', !!cur && tr.dataset.code === cur));
@@ -985,6 +1017,7 @@ $this->registerJs(<<<'JS'
             const d = await r.json();
             if (cur !== code) return;                    // пока грузили, выбрали другую запись
             box.innerHTML = d.html || '';
+            setAnCur('');                                   // список аналогов перечитан — текущей строки нет
             if (info) info.textContent = d.error ? '' : (d.count ? 'строк: ' + d.count : 'аналогов нет');
         } catch (e) {
             if (cur !== code) return;
