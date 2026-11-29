@@ -30,9 +30,11 @@ use yii\base\Model;
  *                   вид 6, все фильтры скрыты, «Заказ» = 1 и заблокирован; при закрытии Access
  *                   спрашивает «Очистить список новых долгов?» (Form_Close → xp_ClearDolgElems).
  *
- * filt1/filt2/filt3 (поставщик, город, дата документа) — фильтры временной таблицы счетов
- * (#tblTmpSt, кнопки filt9/filt10 в Access). В основную процедуру вида они НЕ передаются.
- * Переносятся отдельно, вместе с экраном фильтра по счетам.
+ *   filt1/filt2/filt3 (schNum, schOrg, schDate) — фильтр по счетам, поля filt1–filt3 формы frmSt:
+ *                   элементы, заказанные, но не поступившие, у которых есть непоставленные позиции
+ *                   счетов с такими реквизитами (filt9, режим sch = 'flt'); «Сброс» (filt10,
+ *                   sch = 'all') — все непоступившие элементы. В этом режиме список строит запрос
+ *                   по представлениям qryElNotInSklad / qrySchWithNotInSklad, а не процедура вида.
  *
  * ==========================================================================
  * Правила по видам — из fnRepaintFormStat (строки 2752–3100 в FrmSt.frm):
@@ -76,6 +78,10 @@ class StatFilter extends Model
     public $dir = 'asc';            // asc | desc
     public $vidPrev = '';           // вид на момент предыдущей отправки формы (скрытое поле)
     public $new;                    // 1 — форма открыта с OpenArgs < 0 («Новые долги»): вид 6, фильтры скрыты, «Заказ» = 1
+    public $sch = '';               // фильтр по счетам: 'flt' — по реквизитам (filt9), 'all' — все не поступившие (filt10)
+    public $schNum = '';            // filt1: НомерСчета — точное совпадение; пусто или «*» — любой
+    public $schOrg = '';            // filt2: Организация — точное совпадение; пусто или «*» — любая
+    public $schDate;                // filt3: СрокПоставки раньше этой даты ('Y-m-d')
 
     /**
      * Правила по «Виду» — из fnRepaintFormStat и ПолеСоСписком24_AfterUpdate (frmSt).
@@ -127,6 +133,18 @@ class StatFilter extends Model
             $this->vid = '6';
             $this->sklad = 0;
             $this->fltZ1 = 1;
+            $this->sch = '';
+        }
+
+        // Фильтр по счетам: «Сброс» (filt10) очищает поля отбора; смена «Вида» возвращает список вида
+        // (ПолеСоСписком24_AfterUpdate → SetRS4Statistic — RecordSource подформы снова процедура вида)
+        if ($this->sch === 'all') {
+            $this->schNum = '';
+            $this->schOrg = '';
+            $this->schDate = null;
+        }
+        if ((string)$this->vidPrev !== '' && (string)$this->vidPrev !== (string)$this->vid) {
+            $this->sch = '';
         }
 
         return $ok;
@@ -154,6 +172,10 @@ class StatFilter extends Model
             ['sort', 'string', 'max' => 40],
             ['dir', 'in', 'range' => ['asc', 'desc']],
             ['new', 'in', 'range' => [0, 1], 'skipOnEmpty' => true],
+            ['sch', 'in', 'range' => ['flt', 'all'], 'skipOnEmpty' => true],
+            [['schNum', 'schOrg'], 'trim'],
+            [['schNum', 'schOrg'], 'string', 'max' => 255],
+            ['schDate', 'date', 'format' => 'php:Y-m-d', 'skipOnEmpty' => true],
         ];
     }
 
@@ -199,6 +221,12 @@ class StatFilter extends Model
     public function isNew(): bool
     {
         return (int)$this->new === 1;
+    }
+
+    /** Фильтр по счетам включён: 'flt' — по реквизитам счетов (filt9), 'all' — все не поступившие (filt10). */
+    public function schMode(): string
+    {
+        return in_array((string)$this->sch, ['flt', 'all'], true) ? (string)$this->sch : '';
     }
 
     /** Первое открытие формы: в Access это FirstTime = True (только что открыли). */

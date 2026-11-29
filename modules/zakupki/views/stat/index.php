@@ -168,6 +168,9 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                  и применяет правила fnRepaintFormStat (fltZ1). При обычной отправке
                  vidPrev == vid, и выбор пользователя не перебивается. */ ?>
         <?= Html::hiddenInput('vidPrev', $filter->vid) ?>
+        <?php /* Режим фильтра по счетам (filt9 / filt10): хранится скрытым полем, чтобы не теряться при
+                 обычной отправке формы; кнопки группы с тем же именем перекрывают его своим значением */ ?>
+        <?= Html::hiddenInput('sch', $filter->schMode()) ?>
 
         <?php if ($isNew): ?>
             <?php /* Режим «новых долгов» (frmSt открыта с OpenArgs < 0): в Access скрыты все фильтры
@@ -202,6 +205,9 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
         if ((string)$filter->manager !== '' && (string)$filter->manager !== '%') { $fltSummary[] = 'менеджер: ' . $filter->manager; }
         if ((string)$filter->fnd !== '') { $fltSummary[] = 'поиск: ' . $filter->fnd; }
         if ($showDates && ($filter->dateS || $filter->datePo)) { $fltSummary[] = 'даты: ' . $filter->dateS . ' — ' . $filter->datePo; }
+        if ($filter->schMode() !== '') {
+            $fltSummary[] = 'счета: ' . ($filter->schMode() === 'all' ? 'все не поступившие' : 'по реквизитам счетов');
+        }
         ?>
         <section class="vh-flt" id="stFlt">
             <button type="button" class="vh-flt-t" id="stFltT" aria-expanded="true" title="Показать или скрыть фильтры">
@@ -410,6 +416,25 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                     </div>
                 </div>
             <?php endif ?>
+
+            <?php /* Фильтр по счетам — поля filt1–filt3 и кнопки filt9 / filt10 формы frmSt. Применённый
+                     фильтр заменяет список вида (SubfrmStat.RecordSource → #tblTmpSt в Access); «Сброс» (filt10)
+                     показывает все непоступившие элементы; смена «Вида» возвращает список вида. */ ?>
+            <div class="vh-fgroup">
+                <div class="vh-fgroup-t">Счета, не поступившие на склад</div>
+                <div class="vh-frow">
+                    <input class="vh-inp" type="text" name="schNum" maxlength="255" value="<?= Html::encode($filter->schNum) ?>"
+                        placeholder="Счёт" title="Номер счёта (filt1): точное совпадение; пусто или «*» — любой">
+                    <input class="vh-inp vh-inp-w" type="text" name="schOrg" maxlength="255" value="<?= Html::encode($filter->schOrg) ?>"
+                        placeholder="Организация" title="Организация (filt2): точное совпадение; пусто или «*» — любая">
+                    <input class="vh-inp" type="date" name="schDate" value="<?= Html::encode($filter->schDate) ?>"
+                        title="Дата пост. (filt3): срок поставки раньше этой даты">
+                    <button type="submit" name="sch" value="flt" class="vh-btn"
+                        title="Элементы по счетам с такими реквизитами (filt9). Все три поля пустые — «Не указаны параметры фильтра»">По счетам</button>
+                    <button type="submit" name="sch" value="all" class="vh-btn"
+                        title="Все элементы, которые заказаны, но не поступили (filt10)">Все не поступившие</button>
+                </div>
+            </div>
 
             <div class="vh-fgroup">
                 <div class="vh-fgroup-t">Прочее</div>
@@ -1543,6 +1568,15 @@ $this->registerJs(<<<'JS'
             }
             window.location.href = closeBtn.href;
         });
+    }
+
+    // В полях фильтра по счетам Enter применяет фильтр — кнопкой «По счетам» (filt9), а не обычной
+    // отправкой формы (иначе набранные реквизиты не сработуют: режим хранится скрытым полем).
+    const schBtn = document.querySelector('#frmSt button[name="sch"][value="flt"]');
+    if (schBtn) {
+        document.querySelectorAll('#frmSt input[name^="sch"]').forEach(inp => inp.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); schBtn.click(); }
+        }));
     }
 
     /**

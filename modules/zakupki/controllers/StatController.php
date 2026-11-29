@@ -371,7 +371,8 @@ class StatController extends BaseController
         $note  = null;
 
         if ($filter->validate()) {
-            $res   = $svc->list($filter);
+            // Фильтр по счетам (filt9 / filt10) заменяет список вида — как RecordSource подформы в Access
+            $res   = $filter->schMode() !== '' ? $svc->invoiceList($filter) : $svc->list($filter);
             $rows  = $svc->sort($res['rows'], $filter->sort !== '' ? $filter->sort : null, $filter->dir);
             $error = $res['error'];
             $note  = $res['note'];

@@ -363,6 +363,88 @@ class StatService
     }
 
     /**
+     * Фильтр по счетам — кнопки filt9 / filt10 формы frmSt (поля filt1–filt3 рядом с подформой s).
+     *
+     * В Access filt9 собирает временную таблицу #tblTmpSt и переключает на неё RecordSource
+     * подформы списка (вместо процедуры вида). В вебе соединение живёт один запрос, поэтому
+     * та же выборка выполняется напрямую, без временной таблицы:
+     *   элементы, заказанные, но не поступившие (qryElNotInSklad.Недополучено > 0), у которых
+     *   есть непоставленные позиции счетов (qrySchWithNotInSklad) с заданными реквизитами;
+     *   filt10 («Сброс») — все непоступившие элементы без отбора по счетам.
+     *
+     * Условия — из VBA: [НомерСчета] = filt1, [Организация] = filt2 (точное совпадение; пусто или
+     * «*» — любое), [СрокПоставки] < filt3. Все три пустые — «Не указаны параметры фильтра»
+     * (в Access список при этом остаётся прежним; здесь — пустой с сообщением).
+     * Порядок — Sklad.Элемент, Sklad.Серия, Sklad.Наименование (у filt10 задан в VBA, для filt9
+     * взят тот же). Поиск (fnd) в этом режиме отбирает строки по Элемент / Серия / Наименование.
+     *
+     * @return array{rows:array, note:?string, error:?string}
+     */
+    public function invoiceList(StatFilter $f): array
+    {
+        $mode = $f->schMode();
+        $num  = trim((string)$f->schNum);
+        $org  = trim((string)$f->schOrg);
+        $anyNum = $num === '' || $num === '*';
+        $anyOrg = $org === '' || $org === '*';
+        $date = (string)$f->schDate;
+        if ($mode === 'flt' && $anyNum && $anyOrg && $date === '') {
+            return ['rows' => [], 'note' => null, 'error' => 'Не указаны параметры фильтра'];
+        }
+
+        // Даты у логинов TrxSQL читаются в русском формате, поэтому дату передаём как YYYYMMDD
+        $bind = [];
+        $where = '';
+        if ($mode === 'flt') {
+            if (!$anyNum) { $where .= ' AND tblPredShceta.НомерСчета = ?';           $bind[] = $num; }
+            if (!$anyOrg) { $where .= ' AND tblPredShceta.Организация = ?';          $bind[] = $org; }
+            if ($date !== '') { $where .= ' AND tblSchEl.СрокПоставки < CONVERT(datetime, ?, 112)'; $bind[] = str_replace('-', '', $date); }
+        }
+
+        $sql = 'SELECT DISTINCT Sklad.Код, Sklad.Элемент, Sklad.Серия, Sklad.Наименование, Sklad.Номинал, Sklad.Корпус,'
+            . ' Sklad.Изготовитель, Sklad.ГдеКупил, Sklad.Заказано, Sklad.ПримечаниеДолг, Sklad.Количество,'
+            . ' qryElNotInSklad.Недополучено AS Недополучено'
+            . ' FROM dbo.Sklad WITH (NOLOCK)'
+            . ' INNER JOIN dbo.qryElNotInSklad WITH (NOLOCK) ON Sklad.Код = qryElNotInSklad.SkladID'
+            . ' WHERE qryElNotInSklad.Недополучено > 0';
+        if ($mode === 'flt') {
+            // Отбор по счетам: элементы из позиций счетов, где ещё не всё поставлено
+            $sql .= ' AND Sklad.Код IN (SELECT DISTINCT tblSchEl.SkladID'
+                . ' FROM dbo.tblPredShceta WITH (NOLOCK)'
+                . ' INNER JOIN dbo.qrySchWithNotInSklad WITH (NOLOCK) ON tblPredShceta.PredShcID = qrySchWithNotInSklad.ShcID'
+                . ' INNER JOIN dbo.tblSchEl ON tblPredShceta.PredShcID = tblSchEl.ShcID'
+                . ' WHERE 1 = 1' . $where . ')';
+        }
+        $sql .= ' ORDER BY Sklad.Элемент, Sklad.Серия, Sklad.Наименование';
+
+        try {
+            $rows = $this->sql($sql, $bind)->queryAll();
+        } catch (\Throwable $e) {
+            Yii::error('фильтр по счетам (' . $mode . '): ' . $e->getMessage(), __METHOD__);
+            return ['rows' => [], 'note' => null, 'error' => 'Не удалось получить список по счетам: ' . $e->getMessage()];
+        }
+
+        // Поиск (FindElem) в этом режиме ищет по уже отобранным строкам
+        $fnd = trim((string)$f->fnd);
+        if ($fnd !== '') {
+            $rows = array_values(array_filter($rows, static function ($r) use ($fnd) {
+                foreach (['Элемент', 'Серия', 'Наименование'] as $c) {
+                    if (mb_stripos((string)($r[$c] ?? ''), $fnd) !== false) {
+                        return true;
+                    }
+                }
+                return false;
+            }));
+        }
+
+        $note = $mode === 'flt'
+            ? 'Список по счетам' . ($anyNum ? '' : ' № ' . $num) . ($anyOrg ? '' : ', ' . $org)
+                . ($date !== '' ? ', срок поставки до ' . $date : '') . '. Чтобы вернуться к списку по виду, смените «Вид».'
+            : 'Все элементы, которые заказаны, но ещё не поступили. Чтобы вернуться к списку по виду, смените «Вид».';
+        return ['rows' => $rows, 'note' => $note, 'error' => null];
+    }
+
+    /**
      * Колонка LowR («Дешевле») — в Access это вычисляемое поле подформы, в наборе его нет.
      *
      * fnRepaintFormStat:
