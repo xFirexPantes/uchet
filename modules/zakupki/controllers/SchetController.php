@@ -43,6 +43,8 @@ class SchetController extends BaseController
         }
         $svc = new SchetService();
         $elem = $id > 0;
+    // Журнал открытия форм: экран обслуживает две формы Access — счёт на элементы и счёт на детали
+    $this->accessForm = $elem ? 'frmMassInputSch' : 'frmScetaDetal';
         $data = $elem ? $svc->getElem($id) : $svc->getDetal($id);
         if ($data === null) {
             throw new NotFoundHttpException("Счёт $id не найден");

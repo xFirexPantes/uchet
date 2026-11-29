@@ -1,6 +1,7 @@
 <?php
 namespace app\controllers;
 
+use app\components\FormJournal;
 use app\models\LoginForm;
 use Yii;
 use yii\filters\VerbFilter;
@@ -16,8 +17,9 @@ class SiteController extends BaseController
     public function behaviors()
     {
         return array_merge(parent::behaviors(), [
-            // Выход только через POST, чтобы чужая ссылка не могла разлогинить человека
-            'verbs' => ['class' => VerbFilter::class, 'actions' => ['logout' => ['post']]],
+            // Выход только через POST, чтобы чужая ссылка не могла разлогинить человека;
+            // запись «форма закрыта» (журнал) — тоже только POST.
+            'verbs' => ['class' => VerbFilter::class, 'actions' => ['logout' => ['post'], 'close-form' => ['post']]],
         ]);
     }
 
@@ -61,5 +63,23 @@ class SiteController extends BaseController
     {
         Yii::$app->user->logout();                // заодно уничтожает сессию вместе с паролем
         return $this->redirect(['site/login']);
+    }
+
+    /**
+     * «Форма закрыта» в журнале открытия форм — Form_Close в Access:
+     * CommonStartSP6(15, "dbo.usp_WasOpenForm", Me.Name, 0, , , 255).
+     * Вызывает web/js/form-journal.js при уходе со страницы экрана (sendBeacon).
+     * Имя формы принимается только из документации экранов — писать в журнал можно лишь перенесённые формы.
+     *
+     * @legacy <любая форма Access>: Form_Close (usp_WasOpenForm 15)
+     */
+    public function actionCloseForm()
+    {
+        $form = (string)Yii::$app->request->post('form', '');
+        if (FormJournal::isKnown($form)) {
+            FormJournal::close($form);
+        }
+        Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+        return ['ok' => true];
     }
 }

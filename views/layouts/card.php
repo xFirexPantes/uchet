@@ -12,6 +12,8 @@ $this->registerJsFile('@web/js/msgbox.js', ['position' => \yii\web\View::POS_HEA
 // индикатор занятости (web/js/busy.js) — карточки не подключают AppAsset
 $this->registerCssFile('@web/css/busy.css');
 $this->registerJsFile('@web/js/busy.js', ['position' => \yii\web\View::POS_HEAD]);
+// метки журнала открытия форм (форма Access и адрес «закрыта») — до beginPage, попадают в <head>
+$this->render('_journal');
 $this->beginPage();
 ?>
 <!DOCTYPE html>

@@ -2,7 +2,7 @@
 title: Статистика
 access_form: frmSt
 tz: []
-procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_frmStChkEl, dbo.xp_GetKolEditedNakl, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
+procs: [dbo.xp_GetVidSel, dbo.xp_frmStNewRS6, dbo.xp_frmStNewRS1_0, dbo.xp_frmStNewRS1_1, dbo.xp_frmStNewRS2_0, dbo.xp_frmStNewRS3_0, dbo.xp_frmStNewRS4_0, dbo.xp_frmStNewRS5_0, dbo.xp_frmStNewRS7_0, dbo.xp_frmStNewRS8, dbo.xp_frmStNewRS8_0, dbo.xp_frmStNewRS9_0, dbo.xp_frmStNewRSa_0, dbo.xp_frmStNewRSb, dbo.xp_frmStNewRSb_0, dbo.xp_frmStRS1AnalogNew, dbo.xp_SubMinimumFilter, dbo.xp_SubFrmStatSch, dbo.xp_HistoryElem, dbo.xp_GetWhatFirm, dbo.xp_GetSkladManagersNew, dbo.xp_SkladTrackingSprLst, dbo.xp_SkladTrackingZakLst, dbo.xp_SkladTrackingUpdOzn, dbo.xp_SetFirstSrokPost, dbo.xp_GetFirstGuiltyRes, dbo.xp_frmStLstFZ275, dbo.xp_GetKursByVal, dbo.xp_GetAdr, dbo.xp_SkladUpdPrim, dbo.xp_frmStChkEl, dbo.xp_GetKolEditedNakl, dbo.xp_ClearDolgElems, dbo.usp_WasOpenForm, dbo.xp_SkladTrackingUpdComm, dbo.xp_StatWorkWithProblemLstSost, dbo.xp_StatWorkWithProblemUpdSost]
 perm: form:frmSt
 ---
 
@@ -241,6 +241,12 @@ perm: form:frmSt
 - После обновления экран возвращается к текущей записи по «Код» (`txtID` → поиск записи заново), прокрутка сохраняется.
 - Скрытая вкладка запросов не шлёт; при возврате на вкладку список обновляется сразу, если 9 минут уже прошли.
 - Кнопка «⟳ Обновить» перечитывает список немедленно.
+
+## Вид 6. Новые долги
+- В Access `frmSt` открывается в этом режиме кнопкой «Нд» формы `frmUchet` (`ShowCalcBtnClick`: `DoCmd.OpenForm "frmSt", ..., acDialog, -1`). Веб-версии главной формы пока нет, вход — по адресу `stat/index?vid=6&new=1`.
+- `Form_Load` при `OpenArgs < 0`: `FirstTime = False`, `SkladID = 0`, вид 6, все фильтры `filt1`–`filt12` скрыты, «Заказ» = 1 и заблокирован. Список грузится сразу, без «выберите фильтры». Поиск (`FindElem`) живёт в самой подформе и остаётся.
+- Список даёт `exec dbo.xp_frmStNewRS6` (без суффикса `_0`: процедуры `xp_frmStNewRS6_0` в базе нет) по данным `dbo.tmptblDolgEl`; колонки — по фактическим полям процедуры.
+- `Form_Close`: «Очистить список новых долгов?» — по «да» `xp_ClearDolgElems` (очищает `tmptblDolgEl`). В вебе то же спрашивает «✕ Закрыть», затем переход на главную. Если уйти со страницы иначе (закрыть вкладку, «назад»), список не очищается.
 
 ## Кнопки-заглушки
 В шапке страницы — меню «Действия ▾» с кнопками действий формы `frmSt`, которые открывают формы, ещё не перенесённые в веб. Подписи даны по смыслу действия: в Access большинство из них — картинки со служебными подписями («Кнопка21», «Кнопка22», у `AddEl2MakeQuery` — «Фото»). Клик показывает сообщение «Форма … пока не перенесена в веб»; у Excel — «будет реализована позднее» (шаблон на сетевом диске `\\TSRV`).

@@ -24,8 +24,11 @@ use yii\base\Model;
  *                   1 — первый вариант (суффикс _0 в имени процедуры), 0 — второй
  *   sklad           SkladID (для вида 1: список по складу; для вида b: -500)
  *   bnd, razn, kurs — только для вида 7_0 (нижняя граница, разница, курс)
- *   analog          Analog: в Access не фильтр списка — флажок подформы доп. данных
- *                   (Analog_AfterUpdate → SetRS4DopData). В вебе пока не используется.
+ *   analog          Analog: в Access не фильтр списка — группа подформы доп. данных
+ *                   (Analog_AfterUpdate → SetRS4DopData): 0 — «Полные аналоги», 1 — «По номиналу».
+ *   new             1 — форма открыта с OpenArgs < 0 («Новые долги», кнопка «Нд» формы frmUchet):
+ *                   вид 6, все фильтры скрыты, «Заказ» = 1 и заблокирован; при закрытии Access
+ *                   спрашивает «Очистить список новых долгов?» (Form_Close → xp_ClearDolgElems).
  *
  * filt1/filt2/filt3 (поставщик, город, дата документа) — фильтры временной таблицы счетов
  * (#tblTmpSt, кнопки filt9/filt10 в Access). В основную процедуру вида они НЕ передаются.
@@ -72,6 +75,7 @@ class StatFilter extends Model
     public $sort = '';              // сортировка списка: имя поля (OrdKod/OrdNaim/… в Access — кнопки-переключатели)
     public $dir = 'asc';            // asc | desc
     public $vidPrev = '';           // вид на момент предыдущей отправки формы (скрытое поле)
+    public $new;                    // 1 — форма открыта с OpenArgs < 0 («Новые долги»): вид 6, фильтры скрыты, «Заказ» = 1
 
     /**
      * Правила по «Виду» — из fnRepaintFormStat и ПолеСоСписком24_AfterUpdate (frmSt).
@@ -118,6 +122,13 @@ class StatFilter extends Model
             $this->manager = '%';
         }
 
+        // Режим «новых долгов» — Form_Load при OpenArgs < 0: вид 6, склад 0, «Заказ» = 1 и заблокирован
+        if ((int)$this->new === 1) {
+            $this->vid = '6';
+            $this->sklad = 0;
+            $this->fltZ1 = 1;
+        }
+
         return $ok;
     }
 
@@ -142,6 +153,7 @@ class StatFilter extends Model
             [['bnd', 'razn', 'kurs'], 'number'],
             ['sort', 'string', 'max' => 40],
             ['dir', 'in', 'range' => ['asc', 'desc']],
+            ['new', 'in', 'range' => [0, 1], 'skipOnEmpty' => true],
         ];
     }
 
@@ -183,10 +195,17 @@ class StatFilter extends Model
         }
     }
 
+    /** Режим «новых долгов»: frmSt открыта с OpenArgs < 0 (Form_Load) — вид 6, фильтры скрыты. */
+    public function isNew(): bool
+    {
+        return (int)$this->new === 1;
+    }
+
     /** Первое открытие формы: в Access это FirstTime = True (только что открыли). */
     public function firstTime(): bool
     {
-        return (string)$this->vidPrev === '';
+        // В режиме «новых долгов» Access ставит FirstTime = False — список грузится сразу
+        return !$this->isNew() && (string)$this->vidPrev === '';
     }
 
     /**
@@ -204,9 +223,15 @@ class StatFilter extends Model
             && (int)$this->firm === 0;
     }
 
-    /** Вид с суффиксом для имени процедуры: 1 + fltZ1=1 → "1_0". */
+    /**
+     * Вид с суффиксом для имени процедуры: 1 + fltZ1=1 → "1_0".
+     * Вид 6 — всегда без суффикса: процедуры xp_frmStNewRS6_0 в базе нет (список даёт xp_frmStNewRS6).
+     */
     public function what(): string
     {
+        if ((string)$this->vid === '6') {
+            return '6';
+        }
         return (string)$this->vid . ((int)$this->fltZ1 === 1 ? '_0' : '');
     }
 

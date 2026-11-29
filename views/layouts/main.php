@@ -10,6 +10,7 @@ use yii\bootstrap5\Breadcrumbs;
 use yii\helpers\Html;
 
 $this->render('_head');
+$this->render('_journal');   // метки журнала открытия форм (форма и адрес «закрыта»)
 ?>
 <?php $this->beginPage() ?>
 <!DOCTYPE html>

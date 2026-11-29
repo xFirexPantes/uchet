@@ -812,6 +812,26 @@ class StatService
     }
 
     /**
+     * «Очистить список новых долгов?» — Form_Close формы frmSt, открытой с OpenArgs < 0 (вид 6).
+     *
+     * VBA: по «да» — CommonStartSP1(0, "dbo.xp_ClearDolgElems", 0, , 3). Процедура параметров
+     * не имеет и очищает dbo.tmptblDolgEl, из которой xp_frmStNewRS6 строит список новых долгов.
+     *
+     * @return array{ok:bool, error:?string}
+     */
+    public function clearDolgElems(): array
+    {
+        try {
+            ProcRunner::exec('dbo.xp_ClearDolgElems');
+        } catch (\Throwable $e) {
+            Yii::error('xp_ClearDolgElems: ' . $e->getMessage(), __METHOD__);
+            return ['ok' => false, 'error' => 'Не удалось очистить список новых долгов.'];
+        }
+
+        return ['ok' => true, 'error' => null];
+    }
+
+    /**
      * Накладные, которые редактируются прямо сейчас — ShowEditNakl_Click формы frmSt.
      *
      * ShowWhatNakl: Kol = CommonStartSP1(0, "dbo.xp_GetKolEditedNakl", 0) → Forms!frmst!KolRec.

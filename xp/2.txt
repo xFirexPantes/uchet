@@ -1,0 +1,1117 @@
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_ClearDolgElems]    Дата создания скрипта: 29.11.2026 22:27:03 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	очищаем список долгов
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_ClearDolgElems]
+AS
+BEGIN
+SET NOCOUNT ON;
+TRUNCATE TABLE dbo.tmptblDolgEl
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[usp_WasOpenForm]    Дата создания скрипта: 29.11.2026 22:27:41 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[usp_WasOpenForm]
+(@ID int=0,@Dta nvarchar(1024)='',@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+if @ID = 1 begin
+		DECLARE @Pos int
+		DECLARE @TempList TABLE (Frm nvarchar(1200),Nme nvarchar(1500)) 
+		DECLARE @vl nvarchar(1024)
+		DECLARE @Nme nvarchar(500)
+		SET @Pos  = 0
+		SET @Pos = CHARINDEX(',', @Dta, 1) 
+		IF REPLACE(@Dta, ',', '') <> '' BEGIN 
+			WHILE @Pos > 0 BEGIN
+				SET @vl = LTRIM(RTRIM(LEFT(@Dta, @Pos - 1))) 
+				IF @vl <> '' BEGIN
+					DECLARE @Pos2 int
+					SET @Pos2 = CHARINDEX(';', @vl, 1) 
+					SET @Nme = RIGHT(@vl,len(@vl)-@Pos2)
+					
+					print cast(@vl as varchar(10)) + ' ' + cast(@pos2 as varchar(10)) + ' ' + @Nme
+				
+					SET @vl = LEFT(@Vl,@Pos2-1)
+					INSERT INTO @TempList (Frm,Nme)
+					VALUES  (@vl,@Nme) 
+				END
+				SET	@Dta = RIGHT(@Dta, LEN(@Dta) - @Pos)
+				SET @Pos = CHARINDEX(',', @Dta, 1) 
+			END 
+		END
+		insert into dbo.tmpForms (Nme ,Tip,MdlInTxt,ErrTxt , Who,DT )
+		select frm,'Frm',1,Nme,CURRENT_USER ,GETDATE() FROM @TempList as q
+		RETURN
+end
+if @ID = 2 begin
+	UPDATE dbo.tmpForms SET ErrTxt = CONVERT(char(20),GETDATE(),120) + CURRENT_USER + case when ErrTxt is null then '' else ' ' + ErrTxt end
+	WHERE MdlInTxt = 1 and Nme = @Dta
+	RETURN
+end
+if @ID = 3 begin
+	UPDATE dbo.tmpForms SET ErrTxt = CONVERT(char(20),GETDATE(),120) + CURRENT_USER + ' NoMod'
+	WHERE MdlInTxt = 1 and Nme = @Dta
+	RETURN
+end
+if @ID = 4 begin
+	UPDATE dbo.tmpForms SET ErrTxt = ISNULL(ErrTxt,'') + ' ExistA'
+	WHERE MdlInTxt = 1 and Nme = @Dta
+	RETURN
+end
+if @ID = 5 begin
+	UPDATE dbo.tmpForms SET ErrTxt = ISNULL(ErrTxt,'') + ' ExistD'
+	WHERE MdlInTxt = 1 and Nme = @Dta
+	RETURN
+end
+else begin
+	insert into dbo.tmpForms (Nme ,Tip,MdlInTxt ,ErrTxt,Who,DT,PID )
+	VALUES (@Dta,'Frm',@ID,CONVERT(char(20),GETDATE(),120) + CURRENT_USER,CURRENT_USER ,GETDATE(),@@SPID )
+end
+END
+
+
+USE [TrxSQL]
+GO
+
+/****** Объект:  View [dbo].[qryElNotInSklad]    Дата создания скрипта: 29.11.2026 22:28:15 ******/ 
+SET ANSI_NULLS ON
+GO
+
+SET QUOTED_IDENTIFIER ON
+GO
+
+
+
+ALTER VIEW [dbo].[qryElNotInSklad]
+AS
+SELECT     dbo.qrySumSchEl.SkladID, dbo.qrySumSchEl.SumSchEl - ISNULL(dbo.qrySumNaklEl.SumNaklEl, 0) AS Недополучено
+
+FROM         dbo.qrySumSchEl LEFT OUTER JOIN
+                      dbo.qrySumNaklEl ON dbo.qrySumSchEl.SkladID = dbo.qrySumNaklEl.SkladID
+
+
+GO
+
+
+USE [TrxSQL]
+GO
+
+/****** Объект:  View [dbo].[qrySchWithNotInSklad]    Дата создания скрипта: 29.11.2026 22:28:56 ******/ 
+SET ANSI_NULLS ON
+GO
+
+SET QUOTED_IDENTIFIER ON
+GO
+
+ALTER VIEW [dbo].[qrySchWithNotInSklad]
+AS
+SELECT DISTINCT dbo.tblAll.AllID, dbo.tblSchEl.ShcID, dbo.tblSchEl.Количество - ISNULL(SUM(dbo.tblAll.Количество), 0) AS n
+FROM         dbo.tblSchEl LEFT OUTER JOIN
+                      dbo.tblAll ON dbo.tblSchEl.AllID = dbo.tblAll.IDSchEl
+GROUP BY dbo.tblAll.AllID, dbo.tblSchEl.ShcID, dbo.tblSchEl.Количество, dbo.tblAll.Количество
+HAVING      (dbo.tblSchEl.Количество - ISNULL(SUM(dbo.tblAll.Количество), 0) > 0)
+GO
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElGetDeps]    Дата создания скрипта: 29.11.2026 22:29:26 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElGetDeps] 
+AS
+BEGIN
+SET NOCOUNT ON;
+--SELECT 0 as ID,'(Не указан)' as txt
+--union
+SELECT 1 as ID,'Техподдержка' as txt
+union
+SELECT 2 as ID,'Участок входного контроля' as txt
+union
+SELECT 3 as ID,'Склад' as txt
+Order by  ID
+END
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveEl]    Дата создания скрипта: 29.11.2026 22:29:49 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	перемещаем элемент
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveEl]
+(@ID int=0,@res nvarchar(255) OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+DECLARE @SrcID int
+DECLARE @DstID int
+DECLARE @MoveKol int
+DECLARE @PrcOpt money
+DECLARE @Act2 bit
+BEGIN TRY
+Begin Tran
+SELECT @res = CASE WHEN dbo.DefineGroupNewSQL ('db_ExecMoveEl',1)>0 THEN '' ELSE 'У Вас нет прав на данное действие' END
+if CURRENT_USER = 'litvinov' or CURRENT_USER = 'leonid' begin
+	SET @res = ''
+end 
+if @res = '' begin
+	SET @SrcID = 0 
+	SET @PrcOpt = -1
+	SET @Act2 = 0
+	SELECT @SrcID = SrcID, @DstID = DstID,@MoveKol = Kol,
+	--для ТЗ 593 Маслюкова (20.07.23)
+	@PrcOpt = case when dbo.tblAll.ЦенаОптовая >=0 then dbo.tblAll.ЦенаОптовая else ISNULL(dbo.Sklad.ЦенаОптовая,0) end 
+	 
+	FROM dbo.tblMoveEl with (nolock) 
+	left outer join dbo.tblAll with (nolock) ON dbo.tblMoveEl.AllID = dbo.tblAll.AllID 
+	left outer join dbo.Sklad with (nolock) ON dbo.tblMoveEl.SrcID = dbo.Sklad.Код 
+	WHERE dbo.tblMoveEl.ID = @ID AND dbo.tblMoveEl.Repl < 3
+	if @SrcID =0 begin
+		SET @res = 'Не найдено задание для переноса'
+	end
+	--ТЗ Партионный учёт элементов (18.01.19)
+	select @res = case when ParentID > 0 AND isnull(q.kol,0)=0 THEN 'Не выбраны дата коды' ELSE @res END,
+	--для ТЗ 593 Маслюкова (20.07.23)
+	@Act2 = case when dbo.Sklad.NSh = '10.1 Сырье и материалы' or NSh = '003 Материалы, принятые в переработку' then 1 else 0 end
+	FROM dbo.Sklad WITH (NOLOCK)
+	left outer join
+	(select COUNT(*) as kol FROM dbo.tblAllDataCode with (nolock)
+	WHERE MoveTask = @ID and Chk>0) as q ON 1 = 1
+	WHERE dbo.Sklad.Код = @DstID 
+	--
+	if @res = '' begin
+		DECLARE @NKat int
+		DECLARE @Kol int
+		DECLARE @AllKol int
+		DECLARE @IsUpak bit
+		DECLARE @TipUpak tinyint
+		DECLARE @tmp int
+		DECLARE @TmpT TableDolg
+		declare @msg nvarchar(20)
+		SET @AllKol =0
+		DECLARE rst CURSOR LOCAL FORWARD_ONLY STATIC READ_ONLY
+		FOR SELECT dbo.SubtblMoveEl.NKat,dbo.SubtblMoveEl.Kol,dbo.SubtblMoveEl.IsUpak FROM dbo.SubtblMoveEl with (nolock)
+		WHERE IDMove = @ID AND DT is null
+		OPEN rst
+		FETCH NEXT FROM rst INTO @NKat,@Kol,@IsUpak
+		WHILE @@FETCH_STATUS = 0 begin
+			if @NKat > 0 begin
+				SET @tmp=0
+				if @IsUpak = 0 begin
+					--смотрим остаток на выбранной катушке
+					SELECT @tmp = qryNumKat.Kol - isnull(qryNabor.Kol,0)
+					FROM (SELECT dbo.tblNumKat.NKat, SUM(dbo.tblNumKat.Kol) as Kol FROM dbo.tblNumKat with (nolock)
+					WHERE dbo.tblNumKat.Used = 0 AND dbo.tblNumKat.NKat = @NKat AND dbo.tblNumKat.SkladID = @SrcID GROUP BY dbo.tblNumKat.NKat) as qryNumKat
+					LEFT OUTER JOIN (SELECT SUM(Kolvo) as Kol,NKat FROM dbo.tblNaborNakl with (nolock) WHERE NKat = @NKat GROUP BY NKat) as qryNabor
+					ON qryNumKat.NKat = qryNabor.NKat
+					SET @msg = 'На катушке №'
+					SET @TipUpak = 0
+				end
+				else begin
+					--смотрим остаток на выбранной упаковке
+					SELECT @tmp = qryNumUpak.Kol - isnull(qryNabor.Kol,0),@TipUpak = qryNumUpak.Tip
+					FROM (SELECT dbo.tblNumUpak.NUpak, SUM(dbo.tblNumUpak.Kol) as Kol,MAX(TipUpak) as Tip FROM dbo.tblNumUpak with (nolock)
+					WHERE dbo.tblNumUpak.Used  = 0 AND dbo.tblNumUpak.NUpak = @NKat AND dbo.tblNumUpak.SkladID = @SrcID GROUP BY dbo.tblNumUpak.NUpak) as qryNumUpak
+					LEFT OUTER JOIN (SELECT SUM(Kolvo) as Kol,NKat FROM dbo.tblNaborNakl with (nolock) WHERE NKat = @NKat GROUP BY NKat) as qryNabor
+					ON qryNumUpak.NUpak = qryNabor.NKat
+					SET @msg = 'На упаковке №'
+				end
+				if @tmp<@Kol begin
+					SET @res = @msg + CAST(@NKat as varchar(10)) + ' нет необходимого кол-ва'
+					RollBack Tran
+					RETURN
+				end
+				else begin
+					INSERT INTO dbo.tblNaborNakl (IDElInNakl,Kolvo,NKat,Mark,UserCur,DT,TipUpak)
+					VALUES (-1,@Kol,@Nkat,'Перенос на эл-т ' + CAST(@DstID as varchar(10)) + ' (' + CAST(@tmp as varchar(10)) + ')',Current_User,GETDATE(),@TipUpak)
+					SET @AllKol = @AllKol + @Kol 
+				end
+			end
+			else begin
+				SET @AllKol = @Kol
+			end			
+			FETCH NEXT FROM rst INTO @NKat,@Kol,@IsUpak
+		end --WHILE @@FETCH_STATUS = 0
+		close rst
+		deallocate rst
+		if @AllKol >0 begin
+			SET @tmp = 0
+			SELECT @tmp = [Количество] - @AllKol FROM dbo.Sklad WHERE [Код] = @SrcID 
+			if @tmp>=0 begin
+				UPDATE dbo.tblSklad SET [Количество] = @tmp WHERE [Код] = @SrcID 
+				--dbo.Sklad.ЦенаОптовая добавлено по ТЗ 565 Маслюкова (13.03.23)
+				INSERT INTO dbo.tblMinus (SkladID,Kolvo,UserCur,DT,KolInSklad,Prim,OptPrice) SELECT @SrcID,@AllKol,Current_User,GETDATE(),Количество,'Перенос на эл-т ' + CAST(@DstID as varchar(10)),dbo.tblSklad.ЦенаОптовая 
+				FROM dbo.tblSklad WHERE [Код] = @SrcID
+				--занесём в лог статистики резервов
+				INSERT INTO @TmpT (SkladID,Comment )
+				VALUES (@SrcID,'Перенос на эл-т ' + CAST(@DstID as varchar(10)) + ' (' + CAST(@AllKol as varchar(10)) + ')')
+				exec dbo.xp_CreateLogResByPos @TmpT
+				DELETE FROM @TmpT
+				DECLARE @ExistDC bit
+				SELECT @ExistDC = CASE WHEN COUNT(*)>0 THEN 1 ELSE 0 END 
+				FROM dbo.tblAllDataCode with (nolock) WHERE MoveTask = @ID
+				--Отключено из-за ТЗ 291 Ковальчука (27.12.29) 
+				--if @ExistDC =0 begin
+				--	--добавим на приёмник
+				--	DECLARE @IDInput int
+				--	UPDATE dbo.Sklad SET Количество=Количество+@AllKol,UserCur = Current_User,DT=GETDATE() WHERE Код = @DstID 
+				--	INSERT INTO dbo.tblInput (IDSklad,Количество,UserCur,DT,Prim,AllID) VALUES (@DstID, @AllKol, CURRENT_USER, GetDate(),'Перенос с эл-та ' + CAST(@SrcID as varchar(10)),-@ID)
+				--	SELECT @IDInput  = SCOPE_IDENTITY()
+				--	INSERT INTO @TmpT (SkladID,Comment )
+				--	VALUES (@DstID ,'Перенос с эл-та ' + CAST(@SrcID as varchar(10)) + ' (' + CAST(@AllKol as varchar(10)) + ')')
+				--	exec dbo.xp_CreateLogResByPos @TmpT
+				--	DELETE FROM @TmpT
+				--end
+				--ТЗ Партионный учёт элементов (18.01.19)
+				--ТЗ 291 Ковальчука (27.12.29) (@ExistDC = 0)
+				if @ExistDC =1 or @ExistDC = 0 begin
+					DECLARE @ShcID int
+					DECLARE @PosID int
+					DECLARE @NaklID int
+					DECLARE @IDAll int
+					INSERT INTO dbo.tblPredShceta (Организация, НомерСчета, ДатаСчета,Дата,Время,UserCur,IsClosed,DateSosd,NDS,Sm,SmNDS,SumDost,INN,ClsByPlat ,Isp, TP,Repl)
+					SELECT isnull(q.Firma,'ПЕРЕЛОЖИТЬ НА СКЛАДЕ'), 'Перенос ' + CAST(@ID as nvarchar(10)),GETDATE(),GETDATE(),GETDATE(),Current_User,1,GETDATE(),0,0,0,0,'9909041763',1,dbo.tblIsp2.IspID,
+					dbo.tblIsp2.Name,0
+					FROM dbo.tblIsp2 WITH (NOLOCK) 
+					LEFT OUTER JOIN
+					(SELECT dbo.tblFirma.Firma FROM dbo.tblFirma with (nolock) WHERE UchetID ='9909041763') as q ON 1 = 1 
+					WHERE dbo.tblIsp2.IspID = 4
+					SELECT @ShcID = SCOPE_IDENTITY()
+					INSERT INTO dbo.tblSchEl (SkladID,ShcID ,Количество ,ЦенаОптовая,UserCur ,DT,UPKoef,KolInSch)
+					SELECT dbo.Sklad.Код,@ShcID ,@AllKol ,dbo.Sklad.ЦенаОптовая ,CURRENT_USER ,GETDATE(),1,@AllKol 
+					FROM dbo.Sklad with (nolock) WHERE Код = @DstID 
+					SELECT @PosID = SCOPE_IDENTITY()
+					if @ExistDC = 1 begin
+						INSERT INTO dbo.tblShceta (НомерНакладной ,ДатаНакладной ,Дата ,Время ,UserCur ,PrSchID ,DateSosd,INN,Repl,DST )
+						VALUES ('Н-Перенос ' + CAST(@ID as nvarchar(10)),GETDATE(),GETDATE(),GETDATE(),Current_User,@ShcID,GETDATE(),'',0,1)
+						SELECT @NaklID = SCOPE_IDENTITY()
+						INSERT INTO dbo.tblAll (SkladID,ShcID ,Количество ,ЦенаОптовая ,ТочноеНазвание ,UserCur ,DT,InSklad ,IDSchEl ,IDInput )
+						SELECT dbo.Sklad.Код, @NaklID ,@AllKol ,
+						--по ТЗ 593 Маслюкова (20.07.23)
+						case when @PrcOpt >=0 then @PrcOpt else ISNULL(qNakl.OptPrc,dbo.Sklad.ЦенаОптовая) end,
+						--изменено по ТЗ 259 итерация 2 Знак (09.10.19)
+						'Перенос из элемента ' + CAST(@SrcID as nvarchar(50)),
+						--isnull(qNakl.SharpName,''),
+						Current_User,GETDATE(),2,@PosID,-@ID
+						FROM dbo.Sklad WITH (NOLOCK) 
+						LEFT OUTER JOIN
+						(SELECT dbo.tblAll.ЦенаОптовая as OptPrc,dbo.tblAll.ТочноеНазвание as SharpName,dbo.tblAll.SkladID 
+						FROM dbo.tblAll WITH (NOLOCK)
+						inner join 
+						(SELECT MIN(dbo.tblAllDataCode.IDAll) as AllID FROM dbo.tblAllDataCode with (nolock) 
+						WHERE MoveTask = @ID) as q ON dbo.tblAll.AllID = q.AllID ) as qNakl ON dbo.Sklad.Код = qNakl.SkladID
+						WHERE dbo.Sklad.Код = @DstID
+						SELECT @IDAll = SCOPE_IDENTITY()
+						insert into dbo.tblAllDataCodeMoveLog(MoveTask,NumPart,DataCode,Kol,Who,DT,IDInput)
+						SELECT dbo.tblAllDataCode.MoveTask ,dbo.tblAllDataCode.NumPart ,dbo.tblAllDataCode.DataCode,dbo.tblAllDataCode.Chk ,
+						CURRENT_USER ,GETDATE(),0 
+						FROM dbo.tblAllDataCode with (nolock) WHERE MoveTask = @ID
+						insert into dbo.tblAllDataCode (IDAll,NumPart ,DataCode,Who,DT,IDPhoto,kol,MarkTxt,NumZak ,NameProject ,IsSert ,Ost,Chk)
+						SELECT @IDAll ,NumPart ,DataCode,CURRENT_USER ,GETDATE(),IDPhoto,Chk,MarkTxt,NumZak,NameProject,IsSert,0,0
+						FROM dbo.tblAllDataCode with (nolock) WHERE MoveTask = @ID
+						insert into dbo.SubSkladPic (SkladID,Num,UserCur,DT,IDAll,ShcID ,PrSchID ,SrcAllID,SrcSkladID)
+						SELECT @DstID,dbo.SubSkladPic.Num,CURRENT_USER ,GETDATE(),@IDAll,@NaklID,@ShcID ,dbo.tblAllDataCode.IDAll,dbo.SubSkladPic.SkladID 
+						FROM dbo.tblAllDataCode with (nolock) 
+						inner join dbo.SubSkladPic with (nolock) ON dbo.tblAllDataCode.IDAll = dbo.SubSkladPic.IDAll 
+						WHERE MoveTask = @ID
+						UPDATE dbo.tblAllDataCode SET Ost = Ost - Chk FROM dbo.tblAllDataCode WHERE MoveTask = @ID
+						UPDATE dbo.tblAllDataCode SET Chk=0 FROM dbo.tblAllDataCode WHERE MoveTask = @ID	
+						--добавим ВК (Задание Знака М. от 08.05.19)
+						INSERT INTO dbo.tblInControl (IDAll,IDAction,UserCur,DT,Sort,Prim,WhoPrim,DTPrim)
+						SELECT @IDAll ,qActions.ID,CURRENT_USER ,GETDATE(),GETDATE(),
+						--Comm добавлено по ТЗ 307 "Входной контроль по условиям итерация 5" (20.12.23)
+						qActions.Comm as CommIsp,case when qActions.Comm = '' then Null else CURRENT_USER end,
+						case when qActions.Comm = '' then Null else GETDATE() end
+						FROM 
+						(SELECT ID,MAX(Comm) as Comm FROM
+						(SELECT dbo.tblSprInControl.ID,dbo.SubtblSprInControl.Comm FROM dbo.tblSprInControl WITH (NOLOCK)
+						INNER JOIN dbo.SubtblSprInControl WITH (NOLOCK) ON dbo.tblSprInControl.ID = dbo.SubtblSprInControl.IDAction
+						WHERE dbo.SubtblSprInControl.SkladID = @SrcID 
+						UNION SELECT 11,''
+						--по заданию Ковальчука от 12.05.21
+						union select 2,'' ) as q
+						GROUP BY ID
+						) as qActions
+						--inner join dbo.tblSprInControl WITH (NOLOCK) ON qActions.ID = dbo.tblSprInControl.ID
+						LEFT OUTER JOIN 
+						(SELECT IDAction FROM dbo.tblInControl WITH (NOLOCK) 
+						WHERE dbo.tblInControl.IDAll = @IDAll) as q ON qActions.ID = q.IDAction 
+						AND q.IDAction is null
+					end
+					if @ExistDC = 0 begin
+						--По ТЗ 291 Ковальчука (27.12.19)
+						INSERT INTO dbo.tblShceta (НомерНакладной ,ДатаНакладной ,Дата ,Время ,UserCur ,PrSchID ,DateSosd,INN,Repl,DST )
+						VALUES ('Н-Перенос ' + CAST(@ID as nvarchar(10)),GETDATE(),GETDATE(),GETDATE(),Current_User,@ShcID,GETDATE(),'',0,1)
+						SELECT @NaklID = SCOPE_IDENTITY()
+						INSERT INTO dbo.tblAll (SkladID,ShcID ,Количество ,ЦенаОптовая ,ТочноеНазвание ,UserCur ,DT,InSklad ,IDSchEl ,IDInput )
+						SELECT dbo.Sklad.Код, @NaklID ,@AllKol ,
+						--по ТЗ 593 Маслюкова (20.07.23)
+						case when @PrcOpt >=0 then @PrcOpt else ISNULL(dbo.Sklad.ЦенаОптовая,0) end,
+						--изменено по ТЗ 259 итерация 2 Знак (09.10.19)
+						'Перенос из элемента ' + CAST(@SrcID as nvarchar(50)),
+						--isnull(qNakl.SharpName,''),
+						Current_User,GETDATE(),2,@PosID,-@ID
+						FROM dbo.Sklad WITH (NOLOCK) 
+						--LEFT OUTER JOIN
+						--(SELECT dbo.tblAll.ЦенаОптовая as OptPrc,dbo.tblAll.ТочноеНазвание as SharpName,dbo.tblAll.SkladID 
+						--FROM dbo.tblAll WITH (NOLOCK)
+						--inner join 
+						--(SELECT MIN(dbo.tblAllDataCode.IDAll) as AllID FROM dbo.tblAllDataCode with (nolock) 
+						--WHERE MoveTask = @ID) as q ON dbo.tblAll.AllID = q.AllID ) as qNakl ON dbo.Sklad.Код = qNakl.SkladID
+						WHERE dbo.Sklad.Код = @DstID
+						SELECT @IDAll = SCOPE_IDENTITY()
+						--добавим ВК 
+						DECLARE @Actions TABLE (ID int PRIMARY KEY)
+						if @Act2 = 1 begin
+							insert into @Actions (ID)
+							SELECT 5 as ID
+							--по заданию Ковальчука от 12.05.21
+							union select 2
+						end
+						else begin
+							insert into @Actions (ID)
+							SELECT 5 as ID
+						end
+						INSERT INTO dbo.tblInControl (IDAll,IDAction,UserCur,DT,Sort,Prim,WhoPrim,DTPrim)
+						SELECT @IDAll ,qActions.ID,CURRENT_USER ,GETDATE(),GETDATE(),
+						--Comm добавлено по ТЗ 307 "Входной контроль по условиям итерация 5" (20.12.23)
+						isnull(qComm.Comm,'') as CommIsp,case when isnull(qComm.Comm,'') = '' then Null else CURRENT_USER end,
+						case when isnull(qComm.Comm,'') = '' then Null else GETDATE() end
+						FROM 
+						@Actions as qActions
+						inner join dbo.tblSprInControl with (nolock) ON qActions.ID = dbo.tblSprInControl.ID
+						LEFT OUTER JOIN 
+						(SELECT IDAction FROM dbo.tblInControl WITH (NOLOCK) 
+						WHERE dbo.tblInControl.IDAll = @IDAll) as q ON qActions.ID = q.IDAction 
+						left outer join
+						(select dbo.SubtblSprInControl.Comm,dbo.SubtblSprInControl.IDAction
+						FROM dbo.SubtblSprInControl with (nolock)
+						inner join dbo.tblAll with (nolock) ON dbo.SubtblSprInControl.SkladID = dbo.tblAll.SkladID
+						WHERE dbo.tblAll.AllID = @IDAll) as qComm ON qActions.ID = qComm.IDAction
+						AND q.IDAction is null
+					end
+				end
+ 				--
+				UPDATE dbo.SubtblMoveEl SET DT = GETDATE(),Who = CURRENT_USER WHERE IDMove = @ID
+				if @MoveKol = @AllKol begin
+					UPDATE dbo.tblMoveEl SET Repl = 3 WHERE ID = @ID 
+					SET @MoveKol = 0
+					--exec dbo.xp_MoveElReturnWhereBy @ID,@MoveKol OUT
+					--if @MoveKol = 1 begin
+					--	SET @res = 'Перенос завершён'
+					--end
+					--else begin
+					--	SET @res = 'Перенос завершён,но не изменилось ''Покупать в'''
+					--end
+					SET @res = 'Перенос завершён'
+				end
+				else begin
+					SET @res = 'Перенос завершён, но требуемое кол. не набрано'
+				end
+				Commit Tran
+			end
+			else begin
+				SET @res = 'Невозможно уменьшить кол.на складе'
+				RollBack Tran
+				RETURN
+			end
+		end
+		else begin
+			SET @res = 'Нечего переносить'
+			RollBack Tran
+			RETURN
+		end
+	end
+	else begin
+		Rollback tran
+		RETURN
+	end
+end
+else begin
+	Rollback tran
+end
+END TRY
+BEGIN CATCH
+	SET @res = 'Не удалось перенести элемент'
+	Rollback Tran
+END CATCH 
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElUpdate]    Дата создания скрипта: 29.11.2026 22:30:18 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	создаём/редактируем задание на перенос элемента
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElUpdate] 
+(@SrcID int=0,@DstID int=0,@Kol int=0,@Comm nvarchar(255)='',@AllID int=0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT @res = CASE WHEN dbo.DefineGroupNewSQL ('db_MakeMoveEl',1)=0 THEN -2 ELSE 0 END
+if @res = 0 begin
+	if @Kol>0 begin
+	DECLARE @tmp bit
+	SELECT @res = CASE WHEN COUNT(*)>0 THEN -3 ELSE 0 END FROM
+	dbo.tblMoveEl WHERE DstID = @DstID AND Repl = 2
+	if @res = 0 begin
+		SELECT @res = CASE WHEN COUNT(*)>0 THEN -4 ELSE 0 END FROM
+		dbo.tblMoveEl WHERE DstID = @DstID AND Repl < 2
+		if @res = 0 begin
+			--AllID введено для ТЗ 593 Маслюкова (20.07.23)
+			INSERT INTO dbo.tblMoveEl (ID,DstID,SrcID,Kol,Repl,Who,DT,Comm,AllID,Dep)
+			SELECT ISNULL(MAX(ID),0)+1,@DstID,@SrcID,@Kol,1,CURRENT_USER,GETDATE(),@Comm,@AllID,1 FROM dbo.tblMoveEl
+			UPDATE dbo.Sklad SET ГдеКупил = '9909041763' WHERE Код = @SrcID AND ГдеКупил <> '9909041763'
+			SELECT @res = ID FROM dbo.tblMoveEl where SrcID = @SrcID and DstID = @DstID and Kol = @Kol
+			RETURN
+		end
+		else begin
+			UPDATE dbo.tblMoveEl SET SrcID = @SrcID ,Kol = @Kol,Repl = 1,Who = CURRENT_USER ,DT = GETDATE(),Comm = @Comm,AllID = @AllID 
+			WHERE dbo.tblMoveEl.DstID = @DstID AND Repl < 2
+			SELECT @res = ID FROM dbo.tblMoveEl where SrcID = @SrcID and DstID = @DstID and Kol = @Kol
+			RETURN
+		end
+	end
+		if @res = -3 begin
+			UPDATE dbo.tblMoveEl SET Comm = @Comm
+			WHERE dbo.tblMoveEl.DstID = @DstID AND Repl <= 2
+			SELECT @res = ID FROM dbo.tblMoveEl where SrcID = @SrcID and DstID = @DstID and Kol = @Kol
+		end
+	end --Kol>0
+	else begin
+		SET @Kol = -@Kol
+		UPDATE dbo.tblMoveEl SET Repl = 1 WHERE Repl = 0 AND DstID = @DstID 
+		SELECT @res = ID FROM dbo.tblMoveEl where SrcID = @SrcID and DstID = @DstID and Kol = @Kol
+	end
+end
+END
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElDelNew]    Дата создания скрипта: 29.11.2026 22:30:45 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElDelNew]
+(@ID int = 0,@Dta char(1)='b',@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT @res = CASE WHEN dbo.DefineGroupNewSQL ('db_MakeMoveEl',1)=0 THEN 2 ELSE 0 END
+if @res = 0 begin
+	if @Dta='b' begin
+		SELECT @res = case when COUNT(*)>0 then 4 else 0 end
+		from dbo.tblReservirSub with (nolock) 
+		inner join dbo.tblMoveEl ON dbo.tblReservirSub.SkladID = dbo.tblMoveEl.DstID and dbo.tblMoveEl.ID = @ID
+		WHERE ResID = 62020 
+		if @res = 0 begin
+			DELETE FROM dbo.tblMoveEl WHERE ID = @ID AND Repl < 3
+			SELECT @res = CASE WHEN @@ROWCOUNT >0 THEN 1 ELSE 3 END
+		end
+		RETURN
+	end
+	if @Dta = 'd' begin
+		DELETE FROM dbo.tblReservirSub
+		from dbo.tblReservirSub
+		inner join dbo.tblMoveEl ON dbo.tblReservirSub.SkladID = dbo.tblMoveEl.DstID and dbo.tblMoveEl.ID = @ID
+		WHERE ResID = 62020 
+		DELETE FROM dbo.tblMoveEl WHERE ID = @ID AND Repl < 3
+		SELECT @res = CASE WHEN @@ROWCOUNT >0 THEN 1 ELSE 3 END
+	end
+	if @Dta = 'n' begin
+		DELETE FROM dbo.tblMoveEl WHERE ID = @ID AND Repl < 3
+		SELECT @res = CASE WHEN @@ROWCOUNT >0 THEN 1 ELSE 3 END
+	end
+end
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElUpdDep]    Дата создания скрипта: 29.11.2026 22:31:11 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElUpdDep]
+(@ID int=0,@Dta varchar(10)='',@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+DECLARE @Comm nvarchar(500)
+DECLARE @SkladID int
+SELECT @res = Dep FROM dbo.tblMoveEl with (nolock) WHERE ID = @ID
+UPDATE dbo.tblMoveEl SET Dep = CAST(@Dta as tinyint) WHERE ID = @ID
+if @res>1 and CAST(@Dta as tinyint)=1 begin
+	SELECT @SkladID =dbo.tblMoveEl.DstID,@Comm = left('Не удалось осуществить перенос элемента:' + dbo.tblMoveEl.Comm,500)
+	FROM dbo.tblMoveEl with (nolock) WHERE ID = @ID
+	UPDATE dbo.Sklad SET ГдеКупил = q.WhereBuy,ПримечаниеДолг = q.Prim
+	FROM dbo.Sklad 
+	inner join
+	(select case when qHst.UchetID is null then qSel.Znak else qHst.UchetID end as WhereBuy,
+	qSel.Comm as Prim,@SkladID as SkladID
+	 from
+	(select '9909042333' as Znak,@Comm as Comm,@SkladID as DstID) as qSel
+	left outer join
+	(select dbo.tblFirma.UchetID,@SkladID as SkladID FROM dbo.SkladLog with (nolock)
+	inner join
+	(select MAX(DT) as MxDT,SkladID FROM dbo.SkladLog with (nolock)
+	where fld= 'ГдеКупил' and vl = '9909041763' and SkladID = @SkladID
+	GROUP BY SkladID) as qMove ON dbo.SkladLog.DT = qMove.MxDT and dbo.SkladLog.SkladID = qMove.SkladID 
+	inner join dbo.tblIspolnit01 with (nolock) ON dbo.SkladLog.Who = dbo.tblIspolnit01.[Lgn] 
+	inner join dbo.tblFirmaAppendix with (nolock) ON dbo.tblFirmaAppendix.SkladOtv = dbo.tblIspolnit01.IspolnitID
+	inner join dbo.tblFirma with (nolock) ON dbo.tblFirmaAppendix.UChetID = dbo.tblFirma.UchetID 
+	where dbo.SkladLog.fld= 'ГдеКупил' and dbo.SkladLog.vl = '9909041763' and dbo.SkladLog.SkladID = @SkladID
+	and dbo.tblFirma.Firma like 'Проблемы%') as qHst ON qSel.DstID = qHst.SkladID) as q ON dbo.Sklad.Код = q.SkladID
+end
+END
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElNeedEls]    Дата создания скрипта: 29.11.2026 22:31:35 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElNeedEls]
+(@ID int=0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+SELECT @res = 
+cast(CASE WHEN qAdditData.KolInRes = 0 THEN 0 ELSE 
+	CASE WHEN qAdditData.Количество + qAdditData.Nedopol - qAdditData.KolInRes - qAdditData.TS - qAdditData.ProblKol >= 0 THEN 0 ELSE
+		CASE WHEN qAdditData.Dolg + qAdditData.TS - qAdditData.Nedopol <=0 THEN 0 ELSE 
+			CASE WHEN qAdditData.flgNU = 1 THEN qAdditData.NU*CEILING(((qAdditData.Dolg + qAdditData.TS-qAdditData.Nedopol)/NU)) ELSE 
+			
+			case when qAdditData.Dolg + qAdditData.TS - qAdditData.Nedopol < qAdditData.MinToBuy then qAdditData.MinToBuy
+			else qAdditData.Dolg + qAdditData.TS - qAdditData.Nedopol end
+		END
+		END
+	END
+END as int)
+from 
+(SELECT @ID as SkladID,CASE WHEN dbo.qryfrmStRS1.TS >= 0 THEN dbo.qryfrmStRS1.TS ELSE 0 END as TS,
+dbo.GetNedopolSQL(@ID) as Nedopol,isnull(dbo.qryfrmStRS1.Долг,0) as Dolg,
+ISNULL(dbo.qryfrmStRS1.fld1,0) as KolInRes,isnull(dbo.qryfrmStRS1.ProblKol,0) as ProblKol,
+isnull(dbo.qryfrmStRS1.MinToBuy,0) as MinToBuy,dbo.qryfrmStRS1.Количество,
+dbo.qryfrmStRS1.flgNU,dbo.qryfrmStRS1.NU
+FROM
+(SELECT @ID as SkladID) as qEl
+inner join dbo.qryfrmStRS1 with (nolock) ON qEl.SkladID = dbo.qryfrmStRS1.Код ) as qAdditData
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElExist62020]    Дата создания скрипта: 29.11.2026 22:32:00 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElExist62020]
+(@ID int=0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+SELECT @res = case when COUNT(*)>0 then -1 else 0 end
+from dbo.tblReservirSub with (nolock) 
+WHERE ResID = 62020 and SkladID = @ID
+if @res = 0 begin
+	INSERT INTO dbo.tblReservirSub (SkladID,ResID,[Резерв],Прим,Позиция,Взять,UserCur,DT,Activ,Отдельно,Avt,Prc,StartKol,StartKolTrx,FZ275ID,Want2BeClone,isPart)
+	SELECT @ID,62020,q.Kol,'Перенос элемента','',q.kol,CURRENT_USER,GETDATE(),1,0,0,1.00,0,0,0,0,0
+	from
+	(select case when qAdditData.Количество + qAdditData.Nedopol - qAdditData.KolInRes - qAdditData.TS + 1 >=1 then
+			qAdditData.Количество + qAdditData.Nedopol - qAdditData.KolInRes - qAdditData.TS + 1
+		else 1 end as Kol
+	from 
+	(SELECT @ID as SkladID,CASE WHEN dbo.qryfrmStRS1.TS >= 0 THEN dbo.qryfrmStRS1.TS ELSE 0 END as TS,
+	dbo.GetNedopolSQL(@ID) as Nedopol,isnull(dbo.qryfrmStRS1.Долг,0) as Dolg,
+	ISNULL(dbo.qryfrmStRS1.fld1,0) as KolInRes,isnull(dbo.qryfrmStRS1.ProblKol,0) as ProblKol,
+	isnull(dbo.qryfrmStRS1.MinToBuy,0) as MinToBuy,dbo.qryfrmStRS1.Количество,
+	dbo.qryfrmStRS1.flgNU,dbo.qryfrmStRS1.NU
+	FROM
+	(SELECT @ID as SkladID) as qEl
+	inner join dbo.qryfrmStRS1 with (nolock) ON qEl.SkladID = dbo.qryfrmStRS1.Код ) as qAdditData) as q
+	SELECT @res = SCOPE_IDENTITY()
+end
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_FObnovlen1UpdWhereBuy]    Дата создания скрипта: 29.11.2026 22:32:26 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_FObnovlen1UpdWhereBuy] 
+(@ID int=0,@Dta varchar(20)='',@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+if @ID<0 begin
+	--по заданию Знака от 14.05.18 (п.3)
+	if right(@Dta,6)='status' begin
+		SET @Dta = LEFT(@Dta,len(@Dta)-6)
+		INSERT into dbo.SubCustomerStatus (SkladID,Who,DT,UchetID)
+		VALUES (-@ID,CURRENT_USER ,GETDATE(),@Dta)
+	end
+	UPDATE dbo.Sklad SET ГдеКупил = @Dta, 
+	ПримечаниеДолг = 'Однократная закупка в фирме "' + isnull(q.Firma,'-') + '"'
+	FROM dbo.Sklad 
+	LEFT OUTER JOIN
+	(SELECT Firma FROM dbo.tblFirma WITH (NOLOCK) WHERE UchetID = @Dta) as q ON 1 = 1
+	WHERE Код = -@ID
+	SET @res = 1
+end
+else begin
+	select @res = case when COUNT(*)>0 THEN 252 ELSE 0 END
+	FROM dbo.tblInvoice with (nolock) WHERE SkladID =ABS(@ID) AND IsAgreed = 0
+	if @res = 0 begin
+		UPDATE dbo.Sklad SET ГдеКупил = @Dta WHERE Код = @ID
+		SET @res = 1
+	end
+	
+end
+
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_GetPos4Move]    Дата создания скрипта: 29.11.2026 22:32:49 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	для переноса кол-ва от элемента к элементу
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_GetPos4Move]
+(@SkladID int=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT Код as SkladID,Элемент, Серия, Наименование, Номинал, Корпус, Количество,CASE WHEN ParentID >0 THEN 1 ELSE 0 END as PG FROM dbo.Sklad with (nolock) WHERE Код = @SkladID
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElGetKatNew]    Дата создания скрипта: 29.11.2026 22:33:27 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	список катушек элемента
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElGetKatNew] 
+(@SkladID int=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+DECLARE @TmpKat TABLE (NKat int,KolKat int,tipUpak int)
+INSERT INTO @TmpKat (NKat,KolKat,tipUpak)
+SELECT NKat,Sum(Kol) as KolKat,0 FROM dbo.tblNumKat WHERE Used = 0 AND SkladID = @SkladID 
+GROUP BY NKat
+if @@ROWCOUNT > 0 begin
+	SELECT qryNumKat.NKat as Катушка,qryNumKat.KolKat  - isnull(qryNabor.Kol,0) as Остаток,
+	CASE WHEN qryWork.InWork = 1 THEN 'да' ELSE 'нет' END as [в работе],0 as IsUpak
+	FROM @TmpKat as qryNumKat 
+	LEFT OUTER JOIN
+	(SELECT SUM(Kolvo) as Kol,Nkat FROM dbo.tblNaborNakl GROUP BY NKat) as qryNabor
+	ON qryNumKat.NKat = qryNabor.NKat
+	LEFT OUTER JOIN
+	(SELECT qryNumKat.NKat,MAX(qryCls.IsCls) as InWork FROM @TmpKat as qryNumKat 
+	LEFT OUTER JOIN dbo.tblNaborNakl ON qryNumKat.NKat = dbo.tblNaborNakl.NKat
+	LEFT OUTER JOIN dbo.tblNakladSub ON dbo.tblNaborNakl.IDElInNakl  = dbo.tblNakladSub.IDNaklSub
+	LEFT OUTER JOIN 
+	(SELECT CASE WHEN count(*)>0 THEN 1 ELSE 0 END as IsCls,IDNakl FROM dbo.tblMinus WHERE IDNakl>0 GROUP BY IDNakl) as qryCls
+	ON qryCls.IDNakl = dbo.tblNakladSub.NaklID
+	GROUP BY qryNumKat.NKat) as qryWork
+	ON qryNumKat.NKat = qryWork.NKat 
+	ORDER BY qryWork.InWork,qryNumKat.NKat 
+	RETURN
+end
+else begin
+	INSERT INTO @TmpKat (NKat,KolKat,tipUpak)
+	SELECT NUpak ,Sum(Kol) as KolKat,TipUpak FROM dbo.tblNumUpak WHERE Used = 0 AND SkladID = @SkladID
+	GROUP BY NUpak ,TipUpak
+	UNION 
+	SELECT id ,Sum(Kol) as KolKat,255 FROM dbo.tblAllWarranty 
+	inner join tblAll with (nolock) On tblAll.AllID = dbo.tblAllWarranty.IDAll
+	WHERE  SkladID = @SkladID
+	GROUP BY id 
+	if @@ROWCOUNT > 0 begin
+		SELECT qryNumKat.NKat as [Упаковка],qryNumKat.KolKat  - isnull(qryNabor.Kol,0) as Остаток,
+		CASE WHEN qryWork.InWork = 1 THEN 'да' ELSE 'нет' END as [в работе],qryNumKat.TipUpak as IsUpak
+		FROM @TmpKat as qryNumKat 
+		LEFT OUTER JOIN 		(SELECT SUM(Kolvo) as Kol,Nkat,TipUpak FROM dbo.tblNaborNakl GROUP BY NKat,TipUpak ) as qryNabor ON qryNumKat.NKat = qryNabor.NKat and qryNumKat.tipUpak  = qryNabor .TipUpak
+		LEFT OUTER JOIN
+			(SELECT qryNumKat.NKat,MAX(qryCls.IsCls) as InWork FROM @TmpKat as qryNumKat 
+			LEFT OUTER JOIN dbo.tblNaborNakl ON qryNumKat.NKat = dbo.tblNaborNakl.NKat  and qryNumKat.tipUpak  = dbo.tblNaborNakl.TipUpak
+			LEFT OUTER JOIN dbo.tblNakladSub ON dbo.tblNaborNakl.IDElInNakl  = dbo.tblNakladSub.IDNaklSub
+			LEFT OUTER JOIN 
+			(SELECT CASE WHEN count(*)>0 THEN 1 ELSE 0 END as IsCls,IDNakl FROM dbo.tblMinus WHERE IDNakl>0 GROUP BY IDNakl) as qryCls
+			ON qryCls.IDNakl = dbo.tblNakladSub.NaklID
+		GROUP BY qryNumKat.NKat) as qryWork
+		ON qryNumKat.NKat = qryWork.NKat 
+		where qryNumKat.KolKat  - isnull(qryNabor.Kol,0) > 0 
+		ORDER BY qryWork.InWork,qryNumKat.NKat 
+	RETURN
+	end
+	else begin
+		SELECT 0 as Катушка,dbo.Sklad.Количество-ISNULL(qryRes.ResKol ,0) as [Остаток],0 as [в работе]
+		FROM dbo.Sklad
+		LEFT OUTER JOIN 
+		(SELECT Sum(dbo.[tblReserv].[Изделия]*dbo.[tblReservirSub].[Резерв]) as ResKol,@SkladID as SkladID FROM dbo.tblReserv 
+		INNER JOIN dbo.tblReservirSub ON dbo.tblReserv.IDRes = dbo.tblReservirSub.ResID 
+		WHERE dbo.tblReservirSub.Activ<>0 AND dbo.tblReservirSub.SkladID=@SkladID AND dbo.tblReserv.Riba=0) as qryRes
+		ON dbo.Sklad.Код = qryRes.SkladID 
+		WHERE dbo.Sklad.Код = @SkladID 
+		RETURN
+	end
+end
+END
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_DataCodeRS]    Дата создания скрипта: 29.11.2026 22:33:55 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_DataCodeRS] 
+(@IDAll int=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+if @IDAll >0 begin
+	SELECT dbo.tblAllDataCode.NumPart,dbo.tblAllDataCode.DataCode,dbo.tblAllDataCode.kol, 
+	--CAST(dbo.tblAllDataCode.IDAll as nvarchar(10)) + ';' + dbo.tblAllDataCode.NumPart + ';' + dbo.tblAllDataCode.DataCode as IDStr,
+	dbo.tblAllDataCode.ID as IDStr,
+	dbo.tblAllDataCode.Who ,dbo.tblAllDataCode.DT,dbo.tblAllDataCode.MarkTxt,dbo.tblAllDataCode.NumZak,dbo.tblProcess.NameProject,
+	dbo.tblAllDataCode.IsSert,dbo.tblAllDataCode.Ost,
+	CASE WHEN dbo.SubSkladPic.ID>0 THEN CAST(dbo.SubSkladPic.SkladID as varchar(10)) + '\' + CAST(dbo.SubSkladPic.Num as varchar(10)) ELSE '' END as PthPhoto,
+	dbo.tblAllDataCode.IDPhoto,isnull(qryPhoto.kolPhoto,0) as IsPhotosByNakl,dbo.tblAllDataCode.IDAll ,dbo.tblAll.SkladID,
+	dbo.tblAllWarranty.ProductDate,dbo.tblAllWarranty.WarrantySrok,dbo.tblAllWarranty.WarrantyDate,isnull(dbo.tblAllDataCode.SertKol,isnull(qSertKol.vl,4)) as SertKol,
+	isnull(dbo.tblAllDataCode.isVer,0) as isVer,dbo.tblAllDataCode.WhoVer,dbo.tblAllDataCode.DTVer,dbo.tblAllDataCode.subCell
+	FROM dbo.tblAllDataCode WITH (NOLOCK)
+	inner join dbo.tblAll with (nolock) ON dbo.tblAllDataCode.IDAll = dbo.tblAll.AllID 
+	left outer join dbo.SubSkladPic WITH (NOLOCK) ON dbo.tblAllDataCode.IDPhoto = dbo.SubSkladPic.ID
+	left outer join dbo.tblProcess WITH (NOLOCK) ON dbo.tblProcess.NameProcess = dbo.tblAllDataCode.NumZak
+	left outer JOIN 
+	(select vl,id from dbo.tmpIds WITH (NOLOCK) Where Tip = 223 and Who = Current_user) as qSertKol On qSertKol.ID = dbo.tblAll.SkladID
+	LEFT OUTER JOIN 
+	(SELECT count(*) as kolPhoto,IDAll FROM dbo.SubSkladPic WITH (NOLOCK) 
+	WHERE IDAll = @IDAll GROUP BY IDAll) as qryPhoto ON qryPhoto.IDAll = dbo.tblAllDataCode.IDAll
+	--по ТЗ 306 Маслюкова (10.03.20)
+	left outer join dbo.tblAllWarranty with (nolock) ON dbo.tblAllDataCode.IDAll = dbo.tblAllWarranty.IDAll and dbo.tblAllDataCode.NumPart = dbo.tblAllWarranty.NumPart and dbo.tblAllDataCode.DataCode = dbo.tblAllWarranty.DataCode
+	
+	WHERE dbo.tblAllDataCode.IDAll = @IDAll  
+	ORDER BY dbo.tblAllDataCode.DT DESC
+	RETURN
+end
+else begin
+	SELECT CASE WHEN Chk>0 THEN 1 ELSE 0 END as IsChk, Chk as Nabor,dbo.tblAllDataCode.NumPart,dbo.tblAllDataCode.DataCode,dbo.tblAllDataCode.kol,
+	--CAST(dbo.tblAllDataCode.IDAll as nvarchar(10)) + ';' + dbo.tblAllDataCode.NumPart + ';' + dbo.tblAllDataCode.DataCode as IDStr,
+	dbo.tblAllDataCode.ID as IDStr,
+	dbo.tblAllDataCode.Who ,dbo.tblAllDataCode.DT,dbo.tblAllDataCode.MarkTxt,dbo.tblAllDataCode.NumZak,dbo.tblProcess.NameProject,
+	dbo.tblAllDataCode.IsSert,dbo.tblAllDataCode.Ost,
+	CASE WHEN qPhotos.IDAll>0 THEN CAST(qPhotos.kl as varchar(10)) ELSE '' END as PthPhoto,
+	dbo.tblAllDataCode.IDPhoto,isnull(qryPhoto.kolPhoto,0) as IsPhotosByNakl,dbo.tblAllDataCode.IDAll,dbo.tblAll.SkladID,
+	dbo.tblAllWarranty.ProductDate,dbo.tblAllWarranty.WarrantySrok,dbo.tblAllWarranty.WarrantyDate,isnull(dbo.tblAllDataCode.SertKol,isnull(qSertKol.vl,4)) as SertKol,
+	isnull(dbo.tblAllDataCode.isVer,0) as isVer,dbo.tblAllDataCode.WhoVer,dbo.tblAllDataCode.DTVer,dbo.tblAllDataCode.subCell
+	FROM dbo.tblAllDataCode WITH (NOLOCK)
+	inner join dbo.tblAll WITH (NOLOCK) ON dbo.tblAllDataCode.IDAll = dbo.tblAll.AllID 
+	left outer JOIN 
+	(select vl,id from dbo.tmpIds WITH (NOLOCK) Where Tip = 223 ) as qSertKol On qSertKol.ID = dbo.tblAll.SkladID
+	left outer join 
+	(select count(*) as kl,IDAll FROM dbo.SubSkladPic WITH (NOLOCK) 
+	where dbo.SubSkladPic.SkladID = -@IDAll AND dbo.SubSkladPic.IDAll >0
+	GROUP BY IDAll) as qPhotos ON dbo.tblAllDataCode.IDAll = qPhotos.IDAll 
+	left outer join dbo.tblProcess WITH (NOLOCK) ON dbo.tblProcess.NameProcess = dbo.tblAllDataCode.NumZak
+	LEFT OUTER JOIN 
+	(SELECT count(*) as kolPhoto,IDAll FROM dbo.SubSkladPic WITH (NOLOCK) 
+	GROUP BY IDAll) as qryPhoto ON qryPhoto.IDAll = dbo.tblAllDataCode.IDAll
+	--по ТЗ 306 Маслюкова (10.03.20)
+	left outer join dbo.tblAllWarranty with (nolock) ON dbo.tblAllDataCode.IDAll = dbo.tblAllWarranty.IDAll and dbo.tblAllDataCode.NumPart = dbo.tblAllWarranty.NumPart and dbo.tblAllDataCode.DataCode = dbo.tblAllWarranty.DataCode
+	
+	WHERE dbo.tblAll.SkladID = -@IDAll and dbo.tblAllDataCode.Ost > 0
+	ORDER BY dbo.tblAllDataCode.DT DESC
+	RETURN
+end
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_DataCodeGetAlreadyKol]    Дата создания скрипта: 29.11.2026 22:34:34 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_DataCodeGetAlreadyKol]
+(@ID int=0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+SELECT @res = isnull(SUM(Chk),0)  FROM dbo.tblAllDataCode with (nolock)
+WHERE MoveTask = @ID
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElChgRepl]    Дата создания скрипта: 29.11.2026 22:34:56 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	помечаем перенос как исполняемый в данный момент
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElChgRepl]
+(@ID int=0,@Rgm tinyint=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+DECLARE @tmp tinyint
+SELECT @tmp = CASE WHEN dbo.DefineGroupNewSQL ('db_ExecMoveEl',1)>0 THEN 0 ELSE 2 END
+if @tmp= 0 begin
+	if @Rgm = 0 begin
+		UPDATE dbo.tblMoveEl SET Repl = 2 WHERE ID = @ID
+		RETURN
+	end
+	if @Rgm = 1 begin
+		UPDATE dbo.tblMoveEl SET Repl = 1 WHERE ID = @ID AND Repl = 2
+	end
+	if @Rgm = 2 begin
+		UPDATE dbo.tblMoveEl SET Repl = 3 WHERE ID = @ID 
+	end
+end
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElGetPos]    Дата создания скрипта: 29.11.2026 22:35:22 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElGetPos] 
+(@ID int=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT IDMove,NKat as [Кат],Kol as [Кол],CASE WHEN DT Is null THEN '' ELSE 'исполн.' END as [Состояние]
+FROM dbo.SubtblMoveEl WHERE IDMove = @ID
+ORDER BY DT
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElGetAlreadyKol]    Дата создания скрипта: 29.11.2026 22:35:45 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElGetAlreadyKol]
+(@ID int,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT @res= SUM(Kol) FROM dbo.SubtblMoveEl WHERE IDMove = @ID AND DT is null
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElNakl]    Дата создания скрипта: 29.11.2026 22:36:05 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElNakl]
+(@SkladID int=0)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT dbo.tblAll.AllID, dbo.tblAll.Количество , dbo.tblAll.ЦенаОптовая, dbo.tblPredShceta.НомерСчета ,dbo.tblPredShceta.ДатаСчета , dbo.tblFirma.Firma as [Поставщик], dbo.tblShceta.НомерНакладной , dbo.tblShceta.ДатаНакладной 
+FROM dbo.tblAll with (nolock)
+inner join dbo.tblShceta with (nolock) on dbo.tblAll.ShcID = dbo.tblShceta.ShcID 
+inner join dbo.tblPredShceta with (nolock) ON dbo.tblShceta.PrSchID = dbo.tblPredShceta.PredShcID 
+inner join dbo.tblFirma with (nolock) ON dbo.tblPredShceta.INN = dbo.tblFirma.UchetID 
+WHERE dbo.tblAll.SkladID = @SkladID 
+ORDER BY dbo.tblShceta.ДатаНакладной DESC
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElExistKol]    Дата создания скрипта: 29.11.2026 22:36:26 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElExistKol] 
+(@ID int=0,@Dta int=0,@res tinyint OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SET @res = 0
+SELECT @res = 
+case when @Dta <= (dbo.qryReservNew.InSklad - qryReservNew.Reserv) then 
+	--ТЗ 593 Итерация 4 (02.08.24)
+	case when  @Dta <= dbo.qryReservNew.InSklad then 2 else 0 end
+end
+FROM dbo.qryReservNew where qryReservNew.SkladID = @ID
+END
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElUpdatePos]    Дата создания скрипта: 29.11.2026 22:36:45 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElUpdatePos]
+(@ID int=0,@NKat int=0,@Kol int = 0,@res int OUTPUT)
+AS
+BEGIN
+SET NOCOUNT ON;
+SELECT @res = CASE WHEN COUNT(*)>0 THEN -3 ELSE 0 END FROM dbo.tblMoveEl 
+WHERE ID = @ID AND Repl = 3
+if @res = 0 begin
+	if @Kol = -1 begin
+		DELETE FROM dbo.SubtblMoveEl WHERE IDMove = @ID AND NKat =abs(@NKat)
+		SELECT @res= SUM(Kol) FROM dbo.SubtblMoveEl WHERE IDMove = @ID AND DT is null
+	end 
+	else begin
+		SELECT @res = CASE WHEN COUNT(*)>0 THEN -4 ELSE 0 END FROM
+		dbo.SubtblMoveEl WHERE IDMove = @ID AND NKat =@NKat 
+		if @res = 0 begin
+			INSERT INTO dbo.SubtblMoveEl (IDMove,NKat,Kol,IsUpak, Who)
+			VALUES (@ID,abs(@NKat),@Kol,case when @NKat < 0 then 1 else 0 end,CURRENT_USER)
+			SELECT @res= SUM(Kol) FROM dbo.SubtblMoveEl WHERE IDMove = @ID AND DT is null
+		end
+	end
+	end
+END
+

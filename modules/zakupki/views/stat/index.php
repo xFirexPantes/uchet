@@ -37,7 +37,8 @@ use yii\helpers\Html;
 use yii\helpers\Json;
 use yii\helpers\Url;
 
-$this->title = 'Статистика';
+$isNew = $filter->isNew();   // режим «новых долгов»: frmSt открыта с OpenArgs < 0 (вид 6)
+$this->title = $isNew ? 'Статистика — новые долги' : 'Статистика';
 // Контейнер макета — во всю ширину окна (класс vh-wide ставит views/layouts/main.php
 // ещё на сервере: иначе страница сначала рисуется узкой и «разворачивается» скриптом).
 $this->params['wide'] = true;
@@ -82,7 +83,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
              заголовки списка и подформ, панель кнопок и строка подсказки не заводятся: на ноутбуках
              они отбирали у списка всю высоту. */ ?>
     <header class="vh-head">
-        <h1 class="vh-h1">Статистика</h1>
+        <h1 class="vh-h1">Статистика<?= $isNew ? ' — новые долги' : '' ?></h1>
         <span class="vh-hint" id="stHint" role="status" aria-live="polite">
             <span class="vh-hint-base">Строк: <b id="stCount"><?= count($rows) ?></b>
                 <span class="vh-upd" id="stUpd" title="Список перечитывается сам каждые 9 минут, как в Access"></span></span>
@@ -134,7 +135,9 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
             <button type="button" class="vh-btn vh-btn-xs" id="stHints"
                     title="Что означают цвета в списке элементов">? Цвета</button>
             <button type="button" class="vh-btn" id="stRefresh" title="Перечитать список сейчас">⟳ Обновить</button>
-            <a class="vh-btn" href="<?= Url::home() ?>" title="Закрыть (на главную)">✕ Закрыть</a>
+            <?php /* В режиме «новых долгов» закрытие спрашивает «Очистить список новых долгов?» (Form_Close) */ ?>
+            <a class="vh-btn" id="stClose" data-new="<?= $isNew ? '1' : '0' ?>" href="<?= Url::home() ?>"
+                title="Закрыть (на главную)">✕ Закрыть</a>
         </div>
     </header>
 
@@ -166,6 +169,29 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
                  vidPrev == vid, и выбор пользователя не перебивается. */ ?>
         <?= Html::hiddenInput('vidPrev', $filter->vid) ?>
 
+        <?php if ($isNew): ?>
+            <?php /* Режим «новых долгов» (frmSt открыта с OpenArgs < 0): в Access скрыты все фильтры
+                     filt1–filt12. Поиск (FindElem) живёт в самой подформе и остаётся. Вид 6, «Заказ» = 1
+                     и склад 0 задаются скрытыми полями — как Me!fltZ1 = 1 (Locked), Me!SkladID = 0. */ ?>
+            <input type="hidden" name="new" value="1">
+            <input type="hidden" name="vid" value="6">
+            <input type="hidden" name="fltZ1" value="1">
+            <section class="vh-filters">
+                <div class="vh-fgroup">
+                    <div class="vh-fgroup-t">Поиск</div>
+                    <div class="vh-frow">
+                        <input class="vh-inp vh-inp-w" type="text" name="fnd" maxlength="100"
+                            value="<?= Html::encode($filter->fnd) ?>" placeholder="часть наименования"
+                            title="Ищется по части текста, как FindElem в Access">
+                        <button type="submit" class="vh-btn" title="Найти">🔍</button>
+                    </div>
+                </div>
+                <div class="vh-fgroup">
+                    <div class="vh-fgroup-t">Прочее</div>
+                    <button type="submit" class="vh-btn" title="Перечитать список">Применить</button>
+                </div>
+            </section>
+        <?php else: ?>
         <?php /* Фильтры — сворачиваемый блок: свёрнутый занимает одну строку и отдаёт разницу списку.
                  В строке-заголовке — текущие отобранные значения. Состояние запоминается в браузере;
                  без сохранённого состояния фильтры свёрнуты на невысоких экранах (окно ниже 860px). */
@@ -391,6 +417,7 @@ $hasAllStatus = in_array(255, array_column($statuses, 'id'), true);
             </div>
         </section>
         </section>
+        <?php endif ?>
 
         <?php /* Панель списка — без собственного заголовка, панели кнопок и строки подсказки:
                  всё это живёт в шапке страницы, чтобы не отбирать высоту у таблицы. */ ?>
@@ -1503,6 +1530,20 @@ $this->registerJs(<<<'JS'
             lsSet('st.fold.' + p.id, fold ? '1' : '0');
         });
     });
+
+    // Form_Close при OpenArgs < 0 (режим «новых долгов», вид 6): «Очистить список новых долгов?» —
+    // по «да» xp_ClearDolgElems, затем на главную форму (frmUchet); по «нет» — просто на главную.
+    const closeBtn = document.getElementById('stClose');
+    if (closeBtn && closeBtn.dataset.new === '1' && cfg.actUrl) {
+        closeBtn.addEventListener('click', async e => {
+            e.preventDefault();
+            if (confirm('Очистить список новых долгов?')) {
+                const d = await postAct({ act: 'ClearDolg', id: 0 });
+                if (!d.ok) alert(d.error || 'Не удалось очистить список новых долгов');
+            }
+            window.location.href = closeBtn.href;
+        });
+    }
 
     /**
      * Подсказка по колонке — Descr.Caption главной формы frmSt, который подставляли

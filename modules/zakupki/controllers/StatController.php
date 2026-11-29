@@ -279,7 +279,7 @@ class StatController extends BaseController
      * @legacy frmMinimum: Поле18_DblClick (xp_SkladUpdPrim), SostProblEl_DblClick (xp_SkladTrackingUpdComm),
      *         txtID_DblClick (frmfndStatus 25 → xp_StatWorkWithProblemUpdSost);
      *         Chk_MouseDown, btnChgPrimGroup_Click (xp_frmStChkEl, xp_SkladUpdPrim 0);
-     *         frmSt: LstZakasTrack_DblClick (xp_SkladTrackingUpdOzn);
+     *         frmSt: Form_Close (OpenArgs < 0 → xp_ClearDolgElems), LstZakasTrack_DblClick (xp_SkladTrackingUpdOzn);
      *         SubFrmStatSch: СрокПоставки_DblClick, FirstSrokPost_DblClick (SetFirstSrokPost → xp_SetFirstSrokPost;
      *         IsExistGuiltyRes → xp_GetFirstGuiltyRes)
      */
@@ -319,6 +319,8 @@ class StatController extends BaseController
             'ChkCount' => $svc->chkCount(),
             // btnChgPrimGroup_Click: CommonStartSP6(0, xp_SkladUpdPrim, текст, 500) — всем выбранным элементам
             'PrimGroup' => $svc->setGroupPrim((string)($post['text'] ?? '')),
+            // Form_Close при OpenArgs < 0: «Очистить список новых долгов?» → xp_ClearDolgElems
+            'ClearDolg' => $svc->clearDolgElems(),
             // ShowEditNakl_Click: число редактируемых накладных (xp_GetKolEditedNakl) → frmShowEditedNakl
             'EditedNakl' => $svc->editedNakl(),
             // СрокПоставки_DblClick / FirstSrokPost_DblClick подформы s: xp_SetFirstSrokPost (+ xp_GetFirstGuiltyRes)
