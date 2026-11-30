@@ -1115,3 +1115,53 @@ if @res = 0 begin
 	end
 END
 
+
+ALTER PROCEDURE [dbo].[xp_MoveElGetRS]
+(@ID int=0,@ResetRepl bit = 0)
+AS
+BEGIN
+SET NOCOUNT ON;
+if @ResetRepl =1 begin
+	UPDATE dbo.tblMoveEl SET Repl = 0 WHERE DstID = @ID AND Repl < 2
+end
+SELECT SrcID,Kol,Who,DT,ID,Comm,Dep FROM dbo.tblMoveEl WHERE DstID = @ID AND Repl <= 2
+END
+
+
+
+USE [TrxSQL]
+GO
+/****** Объект:  StoredProcedure [dbo].[xp_MoveElGetMail]    Дата создания скрипта: 30.11.2026 22:04:04 ******/ 
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+-- =============================================
+-- Author:		<Author,,Name>
+-- Create date: <Create Date,,>
+-- Description:	<Description,,>
+-- =============================================
+ALTER PROCEDURE [dbo].[xp_MoveElGetMail]
+(@ID int=0,@PosSrc varchar(10)='',@PosDst varchar(10)='')
+AS
+BEGIN
+SET NOCOUNT ON;
+
+	DECLARE @SkladID int
+	SET @SkladID = CAST(@PosDst as int)
+	select dbo.tblIspolnit01.email as ml,'Перенос в элемент ' + @PosDst as subj,
+	'Выполнен перенос из элемента ' + @PosSrc + ' в элемент ' + @PosDst as body ,
+	isnull(dbo.tblFirmaAppendix.UchetID,'9909042333') as Switch2Frm
+	FROM dbo.SkladLog with (nolock)
+	inner join
+	(select MAX(DT) as MxDT,SkladID FROM dbo.SkladLog with (nolock)
+	where fld= 'ГдеКупил' and vl = '9909041763' and SkladID = @SkladID
+	GROUP BY SkladID) as qMove ON dbo.SkladLog.DT = qMove.MxDT and dbo.SkladLog.SkladID = qMove.SkladID 
+	inner join dbo.tblIspolnit01 with (nolock) ON dbo.SkladLog.Who = dbo.tblIspolnit01.[Lgn] 
+	left outer join dbo.tblFirmaAppendix with (nolock) ON dbo.tblIspolnit01.IspolnitID = dbo.tblFirmaAppendix.SkladOtv 
+	where dbo.SkladLog.fld= 'ГдеКупил' and dbo.SkladLog.vl = '9909041763' and dbo.SkladLog.SkladID = @SkladID
+
+END
+
+
+

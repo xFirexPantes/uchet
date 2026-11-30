@@ -12,6 +12,8 @@
  * @var int   $id        счёт (> 0 на элементы, < 0 на детали)
  * @var bool  $det
  * @var int   $prin      lstPrin = TP.Column(0)
+ * @var int   $pick      1 — окно открыто из frmMoveEl (GetElem_Click): без счёта и «Принадлежности»,
+ *                        Choose возвращает элемент и его количество (FObnovService::chooseForMove)
  * @var array $prinList  [[код, название]]
  * @var int   $maxItems  xp_ListViewMaxItemsGet
  */
@@ -109,7 +111,7 @@ JS, View::POS_HEAD);
             <?php endforeach ?>
         </div>
 
-        <?php if (!$det): ?>
+        <?php if (!$det && !$pick): ?>
             <div class="vh-fo-f vh-fo-f-prin">
                 <span class="vh-fo-lbl">Принадлежность</span>
                 <select class="vh-dlg-inp" id="lstPrin">
@@ -139,7 +141,7 @@ JS, View::POS_HEAD);
     </div>
 </div>
 <?php
-$actUrl = Json::encode(Url::to(['act', 'id' => $id]));
+$actUrl = Json::encode(Url::to($pick ? ['act', 'id' => 0, 'pick' => 1] : ['act', 'id' => $id]));
 $colsJs = Json::encode(array_map(fn($c) => [$c[0], $c[3] ?? ''], $cols));
 $detJs  = $det ? 'true' : 'false';
 $prinJs = (int)$prin;

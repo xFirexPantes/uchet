@@ -136,6 +136,25 @@ class FObnovService
         return ['ok' => true, 'value' => $sklad];
     }
 
+    /**
+     * ButEl_Click, когда окно открыто из frmMoveEl (GetElem_Click; frmMoveEl открыта): вернуть выбранный
+     * элемент и его количество — колонка 6 списка (xList…ListSubItems(6)), по ней frmMoveEl решает,
+     * допустим ли перенос («Количество должно быть больше 0»).
+     *
+     * @return array{ok:bool, value?:array{sklad:int, kol:float}, msg:?string}
+     */
+    public function chooseForMove(int $sklad): array
+    {
+        if ($sklad <= 0) {
+            return ['ok' => false, 'msg' => 'Выберите элемент'];
+        }
+        $pos = $this->exec('dbo.xp_GetPos4Move', [$sklad])->queryOne();
+        if (!$pos) {
+            return ['ok' => false, 'msg' => 'Элемент не найден'];
+        }
+        return ['ok' => true, 'value' => ['sklad' => $sklad, 'kol' => (float)($pos['Количество'] ?? 0)]];
+    }
+
     /** Строка списка: значения как текст ListView; «Кат» = IsKat да/нет (да — синим), ВП5 и «Без аналогов» «да» — синим. */
     private function row(array $r): array
     {
