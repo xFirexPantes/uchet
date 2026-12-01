@@ -203,6 +203,133 @@ class MoveElService
     }
 
     /**
+     * Form_Open, режим 3 (исполнение): задание читается как в режимах 1–2 (ResetRepl = 0), помечается
+     * «исполняется» (SetRepl4Move ID, 0 → xp_MoveElChgRepl, Repl = 2 — правка блокируется), затем набор:
+     * lstKat = xp_MoveElGetKatNew SrcID, lstSet = xp_MoveElGetPos ID, AlreadyKol = xp_MoveElGetAlreadyKol ID.
+     *
+     * @return array{dstRow:?array, task:?array, srcRow:?array, deps:array, kats:array, set:array, alreadyKol:int, error:?string}
+     */
+    public function openExec(int $dst): array
+    {
+        $data = $this->open($dst, 3);
+        if ($data['error'] !== null || ($data['task'] ?? null) === null) {
+            $data['kats'] = []; $data['set'] = []; $data['alreadyKol'] = 0;
+            return $data;
+        }
+
+        $id  = (int)$data['task']['ID'];
+        $src = (int)$data['task']['SrcID'];
+        try {
+            $this->chgRepl($id, 0);
+            $data['kats'] = $src > 0 ? $this->kats($src) : [];
+            $set = $this->setRows($id);
+            $data['set'] = $set['rows'];
+            $data['alreadyKol'] = $set['alreadyKol'];
+        } catch (\Throwable $e) {
+            Yii::error('frmMoveEl исполнение ' . $dst . ': ' . $e->getMessage(), __METHOD__);
+            $data['kats'] = []; $data['set'] = []; $data['alreadyKol'] = 0;
+            $data['error'] = 'Не удалось открыть исполнение переноса: ' . $e->getMessage();
+        }
+
+        return $data;
+    }
+
+    /**
+     * «Доступно» — LstKat.RowSource = xp_MoveElGetKatNew SrcID. Процедура возвращает один из трёх наборов:
+     * катушки (Катушка, Остаток, в работе, IsUpak = 0), упаковки (Упаковка, Остаток, в работе, IsUpak = тип)
+     * или, если тех и других нет, свободное количество элемента (0 as Катушка). Приводим к одному набору полей:
+     * nkat (0 — весь элемент), ost, inwork, isUpak, kind ('kat' | 'upak' | 'el').
+     */
+    public function kats(int $src): array
+    {
+        $out = [];
+        foreach (ProcRunner::rows('dbo.xp_MoveElGetKatNew', ['SkladID' => $src]) as $r) {
+            $kind = array_key_exists('Упаковка', $r) ? 'upak' : (array_key_exists('IsUpak', $r) ? 'kat' : 'el');
+            $out[] = [
+                'nkat' => (int)($r['Катушка'] ?? $r['Упаковка'] ?? 0),
+                'ost' => (float)($r['Остаток'] ?? 0),
+                'inwork' => (string)($r['в работе'] ?? ''),
+                'isUpak' => array_key_exists('IsUpak', $r) ? (int)$r['IsUpak'] : 0,
+                'kind' => $kind,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * SetRowS4Set: lstSet = xp_MoveElGetPos ID (IDMove, Кат, Кол, Состояние);
+     * AlreadyKol = xp_MoveElGetAlreadyKol ID (CommonStartSP1 — сумма ещё не исполненных позиций).
+     *
+     * @return array{rows:array, alreadyKol:int}
+     */
+    public function setRows(int $id): array
+    {
+        return [
+            'rows' => ProcRunner::rows('dbo.xp_MoveElGetPos', ['ID' => $id]),
+            'alreadyKol' => LegacySp::sp1($id, 'dbo.xp_MoveElGetAlreadyKol', 0),
+        ];
+    }
+
+    /**
+     * UpdatePosMoveEl: xp_MoveElUpdatePos ID, NKat (упаковка — отрицательный), Kol (-1 — удалить позицию).
+     * res >= 0 — набрано (сумма позиций); -3 — «Данный перенос уже закрыт. Его изменение невозможно»;
+     * -4 — «В наборе уже есть такая катушка»; иначе — «Не удалось изменить запись».
+     * После изменения Access перечитывает набор и ставит AlreadyKol = res.
+     *
+     * @return array{ok:bool, msg:?string, set?:array, alreadyKol?:int}
+     */
+    public function updatePos(int $id, int $nkat, int $kol): array
+    {
+        $res = (int)$this->out('DECLARE @r int; EXEC dbo.xp_MoveElUpdatePos ?, ?, ?, @r OUTPUT; SELECT @r',
+            [$id, $nkat, $kol]);
+        if ($res < 0) {
+            $msg = match ($res) {
+                -3 => 'Данный перенос уже закрыт. Его изменение невозможно',
+                -4 => 'В наборе уже есть такая катушка',
+                default => 'Не удалось изменить запись',
+            };
+            return ['ok' => false, 'msg' => $msg];
+        }
+        $set = $this->setRows($id);
+        return ['ok' => true, 'msg' => null, 'set' => $set['rows'], 'alreadyKol' => $res];
+    }
+
+    /**
+     * Сам перенос (Prepare2SaveMoveEl, Dep = 3): xp_MoveEl ID → текст результата:
+     * «Перенос завершён», «Перенос завершён, но требуемое кол. не набрано», «Нечего переносить»,
+     * «Не найдено задание для переноса», «У Вас нет прав на данное действие», «Невозможно уменьшить кол.на складе»,
+     * «На катушке (упаковке) № … нет необходимого кол-ва», «Не выбраны дата коды», «Не удалось перенести элемент».
+     */
+    public function execute(int $id): string
+    {
+        try {
+            $v = Yii::$app->db->createCommand('SET NOCOUNT ON; DECLARE @r nvarchar(255); EXEC dbo.xp_MoveEl ?, @r OUTPUT; SELECT @r', [1 => $id])->queryScalar();
+        } catch (\Throwable $e) {
+            Yii::error('xp_MoveEl ' . $id . ': ' . $e->getMessage(), __METHOD__);
+            return 'Не удалось перенести элемент';
+        }
+        return $v === null || $v === false ? '' : (string)$v;
+    }
+
+    /**
+     * SetRepl4Move: xp_MoveElChgRepl ID, Rgm — 0 «исполняется» (Repl = 2), 1 снять (2 → 1), 2 «исполнен» (Repl = 3).
+     * Право db_ExecMoveEl проверяет процедура; без него ничего не меняется.
+     */
+    public function chgRepl(int $id, int $rgm): array
+    {
+        if ($id <= 0) {
+            return ['ok' => false, 'msg' => 'Не найдено задание для переноса'];
+        }
+        try {
+            ProcRunner::exec('dbo.xp_MoveElChgRepl', ['ID' => $id, 'Rgm' => $rgm]);
+        } catch (\Throwable $e) {
+            Yii::error('xp_MoveElChgRepl ' . $id . '/' . $rgm . ': ' . $e->getMessage(), __METHOD__);
+            return ['ok' => false, 'msg' => 'Не удалось изменить состояние переноса'];
+        }
+        return ['ok' => true];
+    }
+
+    /**
      * EXEC с позиционными параметрами и целым OUTPUT (как CommonStartSP*, но с любым набором
      * параметров). Ошибка SQL — null и запись в лог.
      */

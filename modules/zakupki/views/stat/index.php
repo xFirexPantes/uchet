@@ -1047,6 +1047,7 @@ $this->registerJs('window.ST = ' . Json::encode([
     'statusesUrl' => Url::to(['statuses']),      // состояния проблемы (frmfndStatus, OpenArgs 25)
     'actUrl' => Url::to(['act']),                // сохранение примечания / комментария / состояния
     'cardUrl' => Url::to(['/sklad/elem/view']),   // карточка элемента (Fobnovlen1) — модуль «Склад»
+    'moveElUrl' => Url::to(['/sklad/move-el/view']),   // исполнение переноса (frmMoveEl, «ПЕРЕЛОЖИТЬ НА СКЛАДЕ»)
     'vid'     => (string)$filter->vid,           // текущий вид: часть двойных щелчков зависит от него
     'canProblEl' => Yii::$app->user->can('ProblEl', ['withMe' => false]),
     'hints'   => $hints,                         // подсказки по колонкам (Descr.Caption в Access)
@@ -1621,7 +1622,7 @@ $this->registerJs(<<<'JS'
      * *_DblClick подформы frmMinimum:
      *   Наименование, Номинал, Корпус, Изготовитель, Количество, Недополучено, txtSV, МинКоличество
      *                            → OpenKartElem (карточка элемента);
-     *   ГдеКупил = «ПЕРЕЛОЖИТЬ НА СКЛАДЕ» → frmMoveEl (перенос, пока не перенесён — сообщаем);
+     *   ГдеКупил = «ПЕРЕЛОЖИТЬ НА СКЛАДЕ» → frmMoveEl (исполнение переноса; после закрытия список перечитывается);
      *   Код                      → frmfndStatus 25 (право ProblEl, вид 1/3, «Проблемы» в «ГдеКупил»),
      *                              иначе OpenKartElem;
      *   Аналог                   → frmShowPrim 58 — просмотр текста;
@@ -1663,9 +1664,11 @@ $this->registerJs(<<<'JS'
             return;
         }
         if (f === 'ГдеКупил') {
-            // В Access: frmMoveEl с OpenArgs = Код & "3"; форма переноса ещё не перенесена
+            // ГдеКупил_DblClick: «ПЕРЕЛОЖИТЬ НА СКЛАДЕ» → frmMoveEl с OpenArgs = Код & "3" (исполнение переноса);
+            // после закрытия Access перечитывает список (RecordSource = RecordSource)
             if (cellVal(tr, f) === 'ПЕРЕЛОЖИТЬ НА СКЛАДЕ') {
-                showText('Перенос элемента', 'Перенос элемента на склад (форма frmMoveEl) пока не перенесён в веб.');
+                accessDialog(cfg.moveElUrl + '?dst=' + encodeURIComponent(code) + '&rgm=3', 690, 320)
+                    .then(r => { if (r && r.reload) refresh(); });
                 return;
             }
             openCard(code);

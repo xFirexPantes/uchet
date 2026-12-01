@@ -9,9 +9,8 @@
  * Comm 1814,1870 (7716×615); GetElem 9581,1587; lstNakl 75,2600; «Выбранная накладная» 75,3700;
  * футер: AcceptChanges 45,30; DelMoveEl 720,30; Dep 3968,340; Who 8220,56; DT 8220,315; ClsFrm 9524,56.
  *
- * Перенесены режимы 0 (создание), 1 (просмотр), 2 (правка). Режим 3 (исполнение: набор катушек
- * и упаковок, перенос, отметка «исполнен»), письма и дата-коды — следующие шаги; пока задание
- * в этом режиме показывается только для чтения.
+ * Перенесены режимы 0 (создание), 1 (просмотр), 2 (правка), 3 (исполнение: набор катушек и упаковок,
+ * перенос, отметка «исполнен»). Письма по подразделению и дата-коды — шаг 3.
  *
  * @var yii\web\View $this
  * @var int $dst            элемент-приёмник
@@ -22,6 +21,9 @@
  * @var array|null $task    xp_MoveElGetRS: SrcID, Kol, Who, DT, ID, Comm, Dep
  * @var array $deps         [[id, название]] — xp_MoveElGetDeps
  * @var array $nakls        xp_MoveElNakl: накладные источника (режим 0 после выбора)
+ * @var array $kats         «Доступно» — xp_MoveElGetKatNew (режим 3): nkat, ost, inwork, isUpak, kind
+ * @var array $set          «Набрано» — xp_MoveElGetPos (режим 3)
+ * @var int $alreadyKol     набрано, шт — xp_MoveElGetAlreadyKol (режим 3)
  * @var string|null $error  ошибка открытия — форма закрывается
  * @var string|null $srcError
  */
@@ -38,27 +40,33 @@ $this->registerCssFile('@web/css/colresize.css');
 $this->registerJsFile('@web/js/access-dialog.js', ['position' => View::POS_HEAD]);
 
 $task   = $task ?? null;
-$ro     = $rgm === 1 || $rgm === 3;                       // AllowEdits = False
+$ro     = $rgm === 1;                                       // AllowEdits = False
 $id     = (int)($task['ID'] ?? 0);
 $dep    = (int)($task['Dep'] ?? 1);                       // режим 0: Dep = 1
 $kol    = $task['Kol'] ?? '';
 $kolTxt = is_scalar($kol) && $kol !== '' ? F::value($kol) : '';
 $comm   = (string)($task['Comm'] ?? '');
 $srcKol = $srcRow ? (float)($srcRow['Количество'] ?? 0) : 0.0;
+$kats   = $kats ?? [];
+$set    = $set ?? [];
+$alreadyKol = (int)($alreadyKol ?? 0);
 $showNakl = $rgm === 0 && $srcRow !== null;
-$H  = $showNakl ? 312 : 190;                                // высота формы, px
+$exec   = $rgm === 3;
+$H  = ($showNakl || $exec) ? 312 : 190;                      // высота формы, px
 $ft = $H - 42;                                              // верх футера
 $depLocked = $ro || $rgm === 0 || (float)$kol <= 0;         // Dep.Locked = Not Kol > 0; в режиме 0 — True
 $grid = fn(array $cfg) => $this->render('@app/views/access/_grid', $cfg);
 $posGrid = fn(?array $row, string $tid) => $grid(['tid' => $tid, 'key' => 'sklad.moveEl.' . $tid,
     'rows' => $row ? [$row] : [], 'cols' => MoveElService::POS_COLS]);
+// «Доступно»: подпись первой колонки — как в Access («Катушка» или «Упаковка»; для элемента без тех и других — «Катушка» со значением 0)
+$katTitle = count(array_unique(array_column($kats, 'kind'))) === 1 ? ($kats && $kats[0]['kind'] === 'upak' ? 'Упаковка' : 'Катушка') : 'Кат./упак.';
 
 $this->registerJs('window.MV = ' . Json::encode([
     'actUrl'    => Url::to(['act', 'dst' => $dst, 'rgm' => $rgm]),
     'viewUrl'   => Url::to(['view', 'dst' => $dst, 'rgm' => $rgm]),
     'fobnovUrl' => Url::to(['/zakupki/fobnov/view', 'id' => 0, 'pick' => 1]),
     'rgm' => $rgm, 'dst' => $dst, 'id' => $id, 'srcKol' => $srcKol,
-    'kolOrig' => $kolTxt, 'commOrig' => $comm, 'depOrig' => $dep,
+    'kolOrig' => $kolTxt, 'commOrig' => $comm, 'depOrig' => $dep, 'alreadyKol' => $alreadyKol,
     'error' => $error, 'srcError' => $srcError,
 ]) . ';', View::POS_BEGIN);
 ?>
@@ -92,22 +100,50 @@ $this->registerJs('window.MV = ' . Json::encode([
         <div class="a-txt" style="left:133px;top:247px;width:181px;height:17px">
             <input type="text" id="ChkNaklTxt" readonly value="" title="Двойной щелчок по строке списка — выбрать; Delete — снять"></div>
     <?php endif ?>
+    <?php if ($exec): ?>
+        <?php /* Режим исполнения: «Доступно» (LstKat, 60,2848 — 3576×1134), «Добавить в набор» (Snd2Set, 3690,2850),
+                 «Убрать из набора» (RemoveFromSet, 3690,3420), «Набрано» (lstSet, 4308,2834 — 4926×1134),
+                 набранное количество (AlreadyKol, 9295,2834) */ ?>
+        <div class="a-lbl" style="left:5px;top:171px;width:72px;height:16px">Доступно:</div>
+        <div class="dlg-sub" style="left:4px;top:190px;width:238px;height:76px"><?= $grid([
+            'tid' => 'LstKat', 'key' => 'sklad.moveEl.kat', 'rows' => $kats,
+            'cols' => [['nkat', $katTitle, 72], ['ost', 'Остаток', 72, ['al' => 'r']], ['inwork', 'в работе', 72, []]],
+            'idField' => 'nkat', 'dataFields' => ['nkat', 'ost', 'inwork', 'isUpak', 'kind'],
+        ]) ?></div>
+        <?php if (!$kats): ?><div class="a-lbl" style="left:12px;top:196px;width:220px;height:16px">(нет катушек и упаковок)</div><?php endif ?>
+        <button type="button" class="a-btn big" id="Snd2Set" title="Добавить в набор"<?= $alreadyKol >= (float)$kol || !$kats ? ' disabled' : '' ?>
+                style="left:246px;top:190px;width:38px;height:38px">&quot;</button>
+        <button type="button" class="a-btn big" id="RemoveFromSet" title="Убрать из набора"<?= !$set ? ' disabled' : '' ?>
+                style="left:246px;top:228px;width:38px;height:38px">!</button>
+        <div class="a-lbl" style="left:288px;top:170px;width:72px;height:16px">Набрано:</div>
+        <div class="dlg-sub" style="left:287px;top:189px;width:328px;height:76px"><?= $grid([
+            'tid' => 'lstSet', 'key' => 'sklad.moveEl.set', 'rows' => $set,
+            'cols' => [['Кат', 'Кат', 72, []], ['Кол', 'Кол', 72, ['al' => 'r']], ['Состояние', 'Состояние', 38, []]],
+            'dataFields' => ['Кат', 'Кол', 'Состояние'],
+        ]) ?></div>
+        <div class="a-txt" style="left:620px;top:189px;width:60px;height:17px">
+            <input type="text" id="AlreadyKol" readonly value="<?= Html::encode(F::value($alreadyKol)) ?>" title="Сколько уже набрано"></div>
+    <?php endif ?>
     <input type="hidden" id="SrcID" value="<?= (int)($srcRow['SkladID'] ?? 0) ?>">
     <input type="hidden" id="ID" value="<?= $id ?>">
     <input type="hidden" id="ChkNakl" value="0">
     <div class="dlg-ft" style="top:<?= $ft ?>px;height:42px"></div>
-    <?php /* AcceptChanges (Кнопка5): Prepare2SaveMoveEl(True) — проверки и сохранение, затем «Запись сохранена. Выйти?» */ ?>
-    <?php if ($rgm === 0): ?>
+    <?php /* AcceptChanges (Кнопка5): Prepare2SaveMoveEl(True) — проверки и сохранение, затем «Запись сохранена. Выйти?».
+             Как в Access: в режиме создания видна всегда, в режиме исполнения — только при подразделении
+             «Техподдержка» (Form_Open: AcceptChanges.Visible = Dep = 1) */ ?>
+    <?php if ($rgm === 0 || ($exec && $dep === 1)): ?>
         <button type="button" class="a-btn big" id="AcceptChanges" title="Сохранить задание"
                 style="left:3px;top:<?= $ft + 2 ?>px;width:38px;height:38px">✓</button>
+    <?php endif ?>
+    <?php /* IsExecute (Locked): «Пометить перенос как исполненный?» → SetRepl4Move(ID, 2) — только режим исполнения */ ?>
+    <?php if ($exec): ?>
+        <input type="checkbox" class="a-opt" id="IsExecute" style="left:106px;top:<?= $ft + 12 ?>px;width:13px;height:13px" title="Пометить перенос как исполненный">
+        <label class="a-lbl" for="IsExecute" style="left:121px;top:<?= $ft + 8 ?>px;width:125px;height:16px;cursor:pointer">Перенос исполнен</label>
     <?php endif ?>
     <?php /* DelMoveEl (Кнопка5): «Удалить задание по переносу?» → xp_MoveElDelNew */ ?>
     <?php if ($rgm === 2): ?>
         <button type="button" class="a-btn big" id="DelMoveEl" title="Удалить задание по переносу"
                 style="left:48px;top:<?= $ft + 2 ?>px;width:38px;height:38px">⌫</button>
-    <?php endif ?>
-    <?php if ($rgm === 3): ?>
-        <div class="a-lbl" style="left:6px;top:<?= $ft + 12 ?>px;width:250px;height:16px">Набор и исполнение — на следующем шаге</div>
     <?php endif ?>
     <div class="a-lbl" style="left:265px;top:<?= $ft + 4 ?>px;width:113px;height:16px">Подразделение:</div>
     <div class="a-txt a-select" style="left:264px;top:<?= $ft + 23 ?>px;width:114px;height:17px">
@@ -247,7 +283,9 @@ $this->registerJs(<<<'JS'
         else await msgBox('Не удалось сохранить запись', { icon: 'warn' });
         return null;
     }
-    T('AcceptChanges')?.addEventListener('click', () => save(true, true));
+    // В режиме исполнения ✓ выполняет перенос (часть 3); в остальных — проверки и сохранение
+    if (M.rgm !== 3) T('AcceptChanges')?.addEventListener('click', () => save(true, true));
+    M.save = save;                                            // для части 3
 
     // Dep_AfterUpdate: задание ещё не создано — SaveMoveEl(Kol, False); иначе (Dep <> 3) — Prepare2SaveMoveEl(False);
     // затем xp_MoveElUpdDep (возвращает прежнее Dep); для 2 и 3 — долг приёмника и резерв 62020
@@ -286,6 +324,7 @@ $this->registerJs(<<<'JS'
                 else if (kolVal() > 0) await post('Save', { src: +T('SrcID').value, kol: -kolVal(), comm: T('Comm').value, allid: +T('ChkNakl').value });
             }
         }
+        if (M.rgm === 3) await post('Repl', { id: +T('ID').value });   // SetRepl4Move(ID, 1): снять «исполняется»
         closeAccessDialog(true);
     });
 
@@ -294,6 +333,121 @@ $this->registerJs(<<<'JS'
         const h = document.documentElement.scrollHeight;
         if (h > 0) window.frameElement.style.height = h + 'px';
     }
+})();
+JS, View::POS_END);
+
+$this->registerJs(<<<'JS'
+/**
+ * Перенос элемента (frmMoveEl), часть 3 — режим исполнения: набор (Snd2Set_Click, RemoveFromSet_Click,
+ * UpdatePosMoveEl → xp_MoveElUpdatePos), перенос (Prepare2SaveMoveEl, Dep = 3 → xp_MoveEl), отметка
+ * «исполнен» (IsExecute_MouseDown → SetRepl4Move 2) и снятие «исполняется» при уходе со страницы.
+ */
+(function () {
+    const M = window.MV || {};
+    if (M.rgm !== 3 || M.error || !M.post) return;
+    const T = M.T, post = M.post, kolVal = M.kolVal, depVal = M.depVal;
+
+    // Текущая запись списка — щелчком; первая выбрана сразу (как ListBox Access)
+    function pick(tbl) {
+        if (!tbl || !tbl.tBodies[0]) return;
+        tbl.tBodies[0].addEventListener('click', e => {
+            const tr = e.target.closest('tr'); if (!tr) return;
+            tbl.querySelectorAll('tr.sel').forEach(r => r.classList.remove('sel')); tr.classList.add('sel');
+        });
+        if (tbl.tBodies[0].rows[0]) tbl.tBodies[0].rows[0].classList.add('sel');
+    }
+    pick(T('LstKat')); pick(T('lstSet'));
+    const selRow = tbl => tbl && tbl.querySelector('tbody tr.sel');
+
+    // lstSet.RowSource = lstSet.RowSource; AlreadyKol = Res; Snd2Set.Enabled = AlreadyKol < Kol; RemoveFromSet.Enabled = ListCount > 1
+    function renderSet(rows, already) {
+        const t = T('lstSet'), body = t && t.tBodies[0];
+        if (body) {
+            body.replaceChildren();
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.dataset.row = JSON.stringify(r);
+                [['Кат', ''], ['Кол', 'text-align:right;'], ['Состояние', '']].forEach(([f, st]) => {
+                    const td = document.createElement('td');
+                    if (st) td.setAttribute('style', st);
+                    td.title = String(r[f] ?? '');
+                    td.textContent = String(r[f] ?? '');
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+            pick(t);
+        }
+        T('AlreadyKol').value = already;
+        T('Snd2Set').disabled = already >= kolVal() || !T('LstKat')?.tBodies[0]?.rows.length;
+        T('RemoveFromSet').disabled = !rows.length;
+    }
+
+    // UpdatePosMoveEl: NKat отрицательный для упаковок; kol = -1 — удалить позицию
+    async function pos(nkat, kol) {
+        const r = await post('Pos', { id: +T('ID').value, nkat, kol });
+        if (r.msg) await msgBox(r.msg);
+        if (r.ok) renderSet(r.set, r.alreadyKol);
+    }
+
+    // Snd2Set_Click: «Сколько взять с катушки / упаковки / элемента?» (GetFromBox)
+    T('Snd2Set')?.addEventListener('click', async () => {
+        const kol = kolVal(), already = parseInt(T('AlreadyKol').value, 10) || 0;
+        if (already >= kol) { await msgBox('Необходимое количество уже набрано'); return; }
+        const tr = selRow(T('LstKat'));
+        if (!tr) { await msgBox('Выберите позицию из "Доступно"'); return; }
+        const k = JSON.parse(tr.dataset.row || '{}'), ost = parseInt(k.ost, 10) || 0;
+        let kl = 0;
+        if (k.kind !== 'el') {                                     // LstKat > 0 — катушка или упаковка
+            kl = parseInt(await inputBox(k.isUpak === 0 ? 'Сколько взять с катушки?' : 'Сколько взять с упаковки?'), 10);
+        } else {
+            kl = parseInt(await inputBox('Сколько взять с элемента?', M.kolOrig), 10);
+            if (kl > 0 && kl <= ost && kl > kol && !(await askYesNo('Вы точно хотите взять с элемента больше, чем требуется?', { def: 'no' }))) return;
+        }
+        if (!(kl > 0) || kl > ost) { await msgBox('Указано некорректное количество'); return; }
+        await pos(k.kind === 'upak' ? -k.nkat : k.nkat, kl);
+    });
+
+    // RemoveFromSet_Click: «Удалить запись из набора?» → UpdatePosMoveEl(lstSet.Column(1), -1)
+    T('RemoveFromSet')?.addEventListener('click', async () => {
+        const tr = selRow(T('lstSet')); if (!tr) return;
+        if (!(await askYesNo('Удалить запись из набора?', { def: 'no' }))) return;
+        await pos(parseInt(JSON.parse(tr.dataset.row || '{}')['Кат'], 10) || 0, -1);
+    });
+    // ✓ AcceptChanges → Prepare2SaveMoveEl(True), Case 3: «Склад» — перенос (с проверкой набранного), иначе — SaveMoveEl
+    T('AcceptChanges')?.addEventListener('click', async () => {
+        if (depVal() !== 3) { await M.save(true, true); return; }
+        const kol = kolVal(), already = parseInt(T('AlreadyKol').value, 10) || 0;
+        if (already < kol && !(await askYesNo('Набранное кол-во меньше требуемого. Всё равно перенести?'))) return;
+        const r = await post('Exec', { id: +T('ID').value });
+        await msgBox(r.msg || 'Не удалось перенести элемент');
+        // «Перенос завершён» — MoveElSendMlByDep(4) (шаг 3) и закрытие; иначе набор перечитывается
+        if (r.msg === 'Перенос завершён') closeAccessDialog(true);
+        else { const s = await post('Refresh', { id: +T('ID').value }); if (s.ok) renderSet(s.rows, s.alreadyKol); }
+    });
+
+    // IsExecute_MouseDown (CheckBox Locked): «Пометить перенос как исполненным?» → SetRepl4Move(ID, 2), письмо (шаг 3), закрыть
+    T('IsExecute')?.addEventListener('click', async e => {
+        e.preventDefault();                                      // Locked: состояние меняет только процедура
+        if (!(await askYesNo('Пометить перенос как исполненным?'))) return;
+        const r = await post('IsExec', { id: +T('ID').value });
+        if (r.msg) await msgBox(r.msg);
+        closeAccessDialog(true);
+    });
+
+    // Форма открыта как «исполняется» (Repl = 2). ✕ снимает отметку (ClsFrm_Click); если страница уходит иначе
+    // (закрыли вкладку, «назад»), запрос на снятие уходит в фоне — иначе задание останется заблокированным.
+    let closed = false;
+    const close = window.closeAccessDialog;
+    window.closeAccessDialog = function (reload, value) { closed = true; close(reload, value); };
+    window.addEventListener('pagehide', () => {
+        if (closed || !T('ID').value) return;
+        const fd = new FormData();
+        fd.append('act', 'Repl'); fd.append('id', T('ID').value);
+        const cp = document.querySelector('meta[name=csrf-param]')?.content;
+        if (cp) fd.append(cp, document.querySelector('meta[name=csrf-token]')?.content || '');
+        navigator.sendBeacon(M.actUrl, fd);
+    });
 })();
 JS, View::POS_END);
 ?>

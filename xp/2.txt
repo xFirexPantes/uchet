@@ -1165,3 +1165,11 @@ END
 
 
 
+Public Function GetKolFrom1CIfExist(SkladID As Long) As String
+Dim st As String
+GetKolFrom1CIfExist = vbNullString
+st = CommonStartSP2(SkladID, "dbo.xp_Get1CNomenclature", vbNullString, , , 255)
+If st <> vbNullString Then
+    GetKolFrom1CIfExist = GetKolFrom1C(st)
+End If
+End Function
